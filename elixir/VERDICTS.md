@@ -39,12 +39,21 @@ name a situation; it can never name an invocation. Adding a token is deliberatel
 |---|---|---|
 | a path | `--registry <path>` | `--receipt <path>` |
 | `corpus` | `--registry corpus/registry.json` | — |
+| `well-formed` | `--registry corpus/registry-well-formed.json` | — |
+| `active-alone` | `--registry corpus/registry-active-alone.json` | — |
+| `expired-alone` | `--registry corpus/registry-expired-alone.json` | — |
+| `edge-alone` | `--registry corpus/registry-edge-alone.json` | — |
+| `before-alone` | `--registry corpus/registry-before-alone.json` | — |
+| `pq-pinned` | `--registry corpus/registry-pq-pinned.json` | — |
+| `algorithm-unknown` | `--registry corpus/registry-algorithm-unknown.json` | — |
+| `retired-open` | `--registry corpus/registry-retired-open.json` | — |
 | `duplicate` | `--registry corpus/registry-duplicate-key-id.json` | — |
 | `live` | `--registry ../keys/registry.json` | — |
 | `absent-from` | `--registry corpus/registry-absent-valid-from.json` | — |
 | `null-from` | `--registry corpus/registry-null-valid-from.json` | — |
 | `malformed-key` | `--registry corpus/registry-malformed-key.json` | — |
 | `small-order-key` | `--registry corpus/registry-small-order-key.json` | — |
+| `small-order-key-well-formed` | `--registry corpus/registry-small-order-key-well-formed.json` | — |
 | `no-entries` | `--registry corpus/registry-no-entries.json` | — |
 | `null-entries` | `--registry corpus/registry-null-entries.json` | — |
 | `not-object` | `--registry corpus/registry-not-object.json` | — |
@@ -53,6 +62,7 @@ name a situation; it can never name an invocation. Adding a token is deliberatel
 | `key-wrong-type` | `--registry corpus/registry-key-wrong-type.json` | — |
 | `absent-key` | `--registry corpus/registry-absent-public-key.json` | — |
 | `reading` | `--registry corpus/registry-reading.json` | — |
+| `reading-well-formed` | `--registry corpus/registry-reading-well-formed.json` | — |
 | `empty-entries` | `--registry corpus/registry-empty-entries.json` | — |
 | `none` | the flag is omitted entirely | the flag is omitted entirely |
 | `dangling` | — | `--receipt` supplied with no value after it |
@@ -64,29 +74,29 @@ Paths are relative to `verifier/`, which is where both verifiers are run from.
 
 | id | receipt | registry | exit | verdict | why |
 |---|---|---|---|---|---|
-| V-VERIFIED | `corpus/verified.json` | `corpus` | `0` | verified | active key, inside its window, fingerprint matches, hash and signature agree |
-| V-RETIRED-IN | `corpus/retired-key-in-window.json` | `corpus` | `0` | verified | a retired key's signatures survive its retirement; `occurred_at` is inside the signing window |
-| V-KEYSUB | `corpus/key-substitution.json` | `corpus` | `0` | verified | ACCEPTED-KNOWN-LIMITATION, see below; `key_id` is outside the signed bytes so the presenter selects the judging entry |
-| V-INVALID-SIG | `corpus/invalid-signature.json` | `corpus` | `1` | signature invalid | the payload gained a byte after signing; its own `receipt_hash` no longer matches its bytes |
-| V-WRONG-KEY | `corpus/wrong-key.json` | `corpus` | `1` | signature invalid | signed by a key that is not the one the registry names for this `key_id` |
-| V-TRUNCATED | `corpus/truncated.json` | `corpus` | `1` | signature invalid | the signature is not 64 bytes, which Ed25519 requires; MALFORMED, not merely invalid (`signature_malformed` in all three implementations since 2026-09-20) |
-| V-HASH-ABSENT | `corpus/no-receipt-hash.json` | `corpus` | `1` | signature invalid | `receipt_hash` is absent, so the receipt states no digest to be held to; absence is a failure, not a skip |
-| V-SIBLING | `corpus/sibling-contradiction.json` | `corpus` | `1` | signature invalid | a top-level field contradicts the same field inside the signed bytes |
+| V-VERIFIED | `corpus/verified.json` | `active-alone` | `0` | verified | active key, inside its window, fingerprint matches, hash and signature agree |
+| V-RETIRED-IN | `corpus/retired-key-in-window.json` | `well-formed` | `0` | verified | a retired key's signatures survive its retirement; `occurred_at` is inside the signing window |
+| V-KEYSUB | `corpus/key-substitution.json` | `well-formed` | `5` | trust not established | the bytes of `revoked-key.json` presented under the ACTIVE entry's `key_id`, which holds the same public key: a key's standing is its public key's, the strictest of its entries, so the revoked entry's status refuses it (`key_status_not_active`); exit `0` until the change of 2026-11-29, see below |
+| V-INVALID-SIG | `corpus/invalid-signature.json` | `active-alone` | `1` | signature invalid | the payload gained a byte after signing; its own `receipt_hash` no longer matches its bytes |
+| V-WRONG-KEY | `corpus/wrong-key.json` | `active-alone` | `1` | signature invalid | signed by a key that is not the one the registry names for this `key_id` |
+| V-TRUNCATED | `corpus/truncated.json` | `active-alone` | `1` | signature invalid | the signature is not 64 bytes, which Ed25519 requires; MALFORMED, not merely invalid (`signature_malformed` in all three implementations since 2026-09-20) |
+| V-HASH-ABSENT | `corpus/no-receipt-hash.json` | `active-alone` | `1` | signature invalid | `receipt_hash` is absent, so the receipt states no digest to be held to; absence is a failure, not a skip |
+| V-SIBLING | `corpus/sibling-contradiction.json` | `active-alone` | `1` | signature invalid | a top-level field contradicts the same field inside the signed bytes |
 | V-EXAMPLE-KEY | `corpus/example-key.json` | `corpus` | `5` | trust not established | an example entry is never a trust root; its private half is derived from a published string |
 | V-UNKNOWN-KEYID | `corpus/unknown-key-id.json` | `corpus` | `5` | trust not established | the registry names no such `key_id`, and the verifier never falls back to another key |
 | V-STATUS-UNKNOWN | `corpus/revoked-key.json` | `corpus` | `5` | trust not established | the entry's status is not one of the four the registry defines; unknown standing is not good standing |
 | V-STATUS-ABSENT | `corpus/no-status-key.json` | `corpus` | `5` | trust not established | the entry carries no status at all; default deny |
 | V-FINGERPRINT | `corpus/bad-fingerprint-key.json` | `corpus` | `5` | trust not established | the entry does not hash to its own published `public_key_fingerprint`, so nothing it says can be believed |
-| V-WINDOW-AFTER | `corpus/expired-key.json` | `corpus` | `5` | trust not established | `occurred_at` is at or after `valid_to`; the key was not signing then |
-| V-WINDOW-EDGE | `corpus/window-edge-key.json` | `corpus` | `5` | trust not established | `occurred_at` equals `valid_to` exactly; the window is half-open and excludes its upper bound |
-| V-WINDOW-BEFORE | `corpus/window-before-key.json` | `corpus` | `5` | trust not established | `occurred_at` is before `valid_from`, a claim to have been signed in an era the key did not cover |
+| V-WINDOW-AFTER | `corpus/expired-key.json` | `expired-alone` | `5` | trust not established | `occurred_at` is at or after `valid_to`; the key was not signing then |
+| V-WINDOW-EDGE | `corpus/window-edge-key.json` | `edge-alone` | `5` | trust not established | `occurred_at` equals `valid_to` exactly; the window is half-open and excludes its upper bound |
+| V-WINDOW-BEFORE | `corpus/window-before-key.json` | `before-alone` | `5` | trust not established | `occurred_at` is before `valid_from`, a claim to have been signed in an era the key did not cover |
 | V-BOUND-ABSENT | `corpus/verified.json` | `absent-from` | `5` | trust not established | the entry omits `valid_from`; a required bound that is missing makes the entry malformed and its era unjudgeable |
 | V-BOUND-NULL | `corpus/verified.json` | `null-from` | `5` | trust not established | the entry's `valid_from` is null; a bound is open-ended only where the schema permits it, and it does not permit it here |
 | V-KEY-MALFORMED | `corpus/verified.json` | `malformed-key` | `5` | trust not established | the entry hashes to its own fingerprint and its `public_key` is 31 raw bytes: what the registry published is not an Ed25519 key. A defect in the trust root is a trust question, never an accusation (before 2026-09-20 the Elixir verifier exited `1` here by accident — OTP's argument check caught by a rescue) |
-| V-SMALL-ORDER-KEY | `corpus/forged-small-order-key.json` | `small-order-key` | `1` | signature invalid | the registry's active key is the Ed25519 identity (a small-order point; it hashes to its own fingerprint) and the receipt carries `R = B, S = 1`, which verifies over any message under that key; refused as an invalid signature (`signature_invalid`), never trusted |
+| V-SMALL-ORDER-KEY | `corpus/forged-small-order-key.json` | `small-order-key-well-formed` | `1` | signature invalid | the registry's active key is the Ed25519 identity (a small-order point; it hashes to its own fingerprint) and the receipt carries `R = B, S = 1`, which verifies over any message under that key; refused as an invalid signature (`signature_invalid`), never trusted |
 | V-NO-ENTRIES | `corpus/verified.json` | `no-entries` | `5` | trust not established | the registry has no `entries` key; it gives no basis to judge anything, the same question as an unnamed `key_id` |
 | V-KEY-ABSENT | `corpus/verified.json` | `absent-key` | `5` | trust not established | the entry has no `public_key` and its fingerprint is sha256 of nothing: a fingerprint failure in all three (an earlier Python version coalesced the absent key to empty bytes and reached the key-length check instead) |
-| V-INSTANT-UNREADABLE | `corpus/bad-occurred-at.json` | `corpus` | `5` | trust not established | the signed bytes carry an `occurred_at` that is not the accepted form; asked after the entry's window, before any accusation |
+| V-INSTANT-UNREADABLE | `corpus/bad-occurred-at.json` | `active-alone` | `5` | trust not established | the signed bytes carry an `occurred_at` that is not the accepted form; asked after the entry's window, before any accusation |
 | V-BOUND-AND-INSTANT | `corpus/bad-occurred-at.json` | `absent-from` | `5` | trust not established | the entry's `valid_from` is absent AND the instant is unreadable: the window's bound is asked first, in all three (an earlier Elixir version asked the instant first) |
 | V-NULL-ENTRIES | `corpus/verified.json` | `null-entries` | `5` | trust not established | the registry's `entries` is null; the Elixir verifier crashed on this shape before 2026-09-20 (a stack trace and the runtime's exit `1`) while the Python exited `5` — a divergence the exit-only cross-check saw only once the row existed |
 | V-REGISTRY-NOT-OBJECT | `corpus/verified.json` | `not-object` | `5` | trust not established | the registry file is valid JSON and is not an object (here `[]`; `null`, a number and a string are the same); it carries no `entries` list, so it gives no basis to judge anything, the same question as an unnamed `key_id` |
@@ -95,42 +105,55 @@ Paths are relative to `verifier/`, which is where both verifiers are run from.
 | V-ENTRY-MEMBER-TYPE | `corpus/verified.json` | `key-wrong-type` | `5` | trust not established | the entry's `public_key` is a list, not a base64 string; that is the same failure as an absent one, an entry that cannot hash to its own fingerprint |
 | V-RECEIPT-NOT-OBJECT | `corpus/receipt-not-object.json` | `corpus` | `2` | usage error | the receipt file is valid JSON and is not an object (here `[]`); nothing was measured |
 | V-RECEIPT-FIELD-TYPE | `corpus/receipt-field-type.json` | `corpus` | `2` | usage error | `signed_payload` is an object, not a string; the receipt does not carry `signed_payload`, `signature` and `key_id` in the form a verifier can read, and nothing was measured |
-| V-HASH-NOT-STRING | `corpus/receipt-hash-not-string.json` | `corpus` | `1` | signature invalid | `receipt_hash` is a number, not a string; the receipt states no digest to be held to, the same as an absent one |
-| V-READING-CONTROL | `corpus/reading-control.json` | `reading` | `0` | verified | the control for the reading rows: a receipt signed by the reading registry's active fixture key verifies, so a refusal in the rows below is about how an input is read and not about the fixture's signature |
-| V-SIGNED-REPEAT-OUT-IN | `corpus/reading-repeat-outside-inside.json` | `reading` | `5` | trust not established | the signed bytes hold `occurred_at` twice: first outside the retired key's window, then inside it. An object that repeats a member name is not read by any implementation; the signed bytes are then not readable, so they carry no readable `occurred_at`. (Reading the last one verified this receipt; reading the first one refused it for its window.) |
-| V-SIGNED-REPEAT-IN-OUT | `corpus/reading-repeat-inside-outside.json` | `reading` | `5` | trust not established | the same with the order turned: first inside the window, then outside. The verdict does not depend on which occurrence a reader would have kept |
-| V-SIGNED-REPEAT-ESCAPED | `corpus/reading-repeat-escaped-name.json` | `reading` | `5` | trust not established | the second `occurred_at` is written with an escape for its first letter; names are compared after decoding, so it is the same name and the object repeats it |
-| V-SIGNED-REPEAT-BAD-GOOD | `corpus/reading-repeat-unreadable-readable.json` | `reading` | `5` | trust not established | `occurred_at` twice: first not an instant, then a good one. Refused for the repeat, not for whichever value a reader kept |
-| V-SIGNED-REPEAT-GOOD-BAD | `corpus/reading-repeat-readable-unreadable.json` | `reading` | `5` | trust not established | `occurred_at` twice: first a good instant, then not an instant |
-| V-SIGNED-REPEAT-SIBLING-LAST | `corpus/reading-repeat-sibling-last.json` | `reading` | `5` | trust not established | the signed bytes hold `sequence` twice (1, then 2) and the receipt displays 2. A reader keeping the last saw no contradiction and one keeping the first saw one; the bytes are not read at all |
-| V-SIGNED-REPEAT-SIBLING-FIRST | `corpus/reading-repeat-sibling-first.json` | `reading` | `5` | trust not established | the same signed bytes, the receipt displays 1 |
-| V-SIGNED-REPEAT-NESTED-LAST | `corpus/reading-repeat-nested-last.json` | `reading` | `5` | trust not established | the repeat is one level down: `metadata` holds `verdict` twice (deny, then allow) and the receipt displays allow. The rule holds at every depth |
-| V-SIGNED-REPEAT-NESTED-FIRST | `corpus/reading-repeat-nested-first.json` | `reading` | `5` | trust not established | the same signed bytes, the receipt displays deny |
-| V-SIGNED-REPEAT-DEEP-LAST | `corpus/reading-repeat-deep-last.json` | `reading` | `5` | trust not established | the repeat is inside an object inside a list inside `metadata`; the receipt displays the last value |
-| V-SIGNED-REPEAT-DEEP-FIRST | `corpus/reading-repeat-deep-first.json` | `reading` | `5` | trust not established | the same signed bytes, the receipt displays the first value |
-| V-INSTANT-NOT-A-DAY | `corpus/reading-instant-day-30-february.json` | `reading` | `5` | trust not established | `occurred_at` is `2026-02-30T00:00:00Z`: the accepted form, and not a day. An instant is read only when it is a real calendar instant; comparing the text alone placed this one inside the window |
-| V-INSTANT-HOUR-24 | `corpus/reading-instant-hour-24.json` | `reading` | `5` | trust not established | `occurred_at` has hour 24; hours run 00 to 23 and `24:00:00` is not read as the next day |
-| V-INSTANT-SECOND-60 | `corpus/reading-instant-second-60.json` | `reading` | `5` | trust not established | `occurred_at` has second 60; no leap second is read |
+| V-HASH-NOT-STRING | `corpus/receipt-hash-not-string.json` | `active-alone` | `1` | signature invalid | `receipt_hash` is a number, not a string; the receipt states no digest to be held to, the same as an absent one |
+| V-READING-CONTROL | `corpus/reading-control.json` | `reading-well-formed` | `0` | verified | the control for the reading rows: a receipt signed by the reading registry's active fixture key verifies, so a refusal in the rows below is about how an input is read and not about the fixture's signature |
+| V-SIGNED-REPEAT-OUT-IN | `corpus/reading-repeat-outside-inside.json` | `reading-well-formed` | `5` | trust not established | the signed bytes hold `occurred_at` twice: first outside the retired key's window, then inside it. An object that repeats a member name is not read by any implementation; the signed bytes are then not readable, so they carry no readable `occurred_at`. (Reading the last one verified this receipt; reading the first one refused it for its window.) |
+| V-SIGNED-REPEAT-IN-OUT | `corpus/reading-repeat-inside-outside.json` | `reading-well-formed` | `5` | trust not established | the same with the order turned: first inside the window, then outside. The verdict does not depend on which occurrence a reader would have kept |
+| V-SIGNED-REPEAT-ESCAPED | `corpus/reading-repeat-escaped-name.json` | `reading-well-formed` | `5` | trust not established | the second `occurred_at` is written with an escape for its first letter; names are compared after decoding, so it is the same name and the object repeats it |
+| V-SIGNED-REPEAT-BAD-GOOD | `corpus/reading-repeat-unreadable-readable.json` | `reading-well-formed` | `5` | trust not established | `occurred_at` twice: first not an instant, then a good one. Refused for the repeat, not for whichever value a reader kept |
+| V-SIGNED-REPEAT-GOOD-BAD | `corpus/reading-repeat-readable-unreadable.json` | `reading-well-formed` | `5` | trust not established | `occurred_at` twice: first a good instant, then not an instant |
+| V-SIGNED-REPEAT-SIBLING-LAST | `corpus/reading-repeat-sibling-last.json` | `reading-well-formed` | `5` | trust not established | the signed bytes hold `sequence` twice (1, then 2) and the receipt displays 2. A reader keeping the last saw no contradiction and one keeping the first saw one; the bytes are not read at all |
+| V-SIGNED-REPEAT-SIBLING-FIRST | `corpus/reading-repeat-sibling-first.json` | `reading-well-formed` | `5` | trust not established | the same signed bytes, the receipt displays 1 |
+| V-SIGNED-REPEAT-NESTED-LAST | `corpus/reading-repeat-nested-last.json` | `reading-well-formed` | `5` | trust not established | the repeat is one level down: `metadata` holds `verdict` twice (deny, then allow) and the receipt displays allow. The rule holds at every depth |
+| V-SIGNED-REPEAT-NESTED-FIRST | `corpus/reading-repeat-nested-first.json` | `reading-well-formed` | `5` | trust not established | the same signed bytes, the receipt displays deny |
+| V-SIGNED-REPEAT-DEEP-LAST | `corpus/reading-repeat-deep-last.json` | `reading-well-formed` | `5` | trust not established | the repeat is inside an object inside a list inside `metadata`; the receipt displays the last value |
+| V-SIGNED-REPEAT-DEEP-FIRST | `corpus/reading-repeat-deep-first.json` | `reading-well-formed` | `5` | trust not established | the same signed bytes, the receipt displays the first value |
+| V-INSTANT-NOT-A-DAY | `corpus/reading-instant-day-30-february.json` | `reading-well-formed` | `5` | trust not established | `occurred_at` is `2026-02-30T00:00:00Z`: the accepted form, and not a day. An instant is read only when it is a real calendar instant; comparing the text alone placed this one inside the window |
+| V-INSTANT-HOUR-24 | `corpus/reading-instant-hour-24.json` | `reading-well-formed` | `5` | trust not established | `occurred_at` has hour 24; hours run 00 to 23 and `24:00:00` is not read as the next day |
+| V-INSTANT-SECOND-60 | `corpus/reading-instant-second-60.json` | `reading-well-formed` | `5` | trust not established | `occurred_at` has second 60; no leap second is read |
 | V-BOUND-FROM-NOT-A-DAY | `corpus/reading-bound-from-30-february.json` | `reading` | `5` | trust not established | the entry's `valid_from` is `2026-02-30T00:00:00Z`; a bound that is not a real instant is not a bound, the same as an unreadable one |
 | V-BOUND-TO-NOT-A-DAY | `corpus/reading-bound-to-30-february.json` | `reading` | `5` | trust not established | the entry's `valid_to` is `2026-02-30T00:00:00Z`; unreadable, and never read as open-ended |
-| V-SIBLING-NEGATIVE-ZERO | `corpus/reading-sibling-negative-zero.json` | `reading` | `1` | signature invalid | the receipt displays `metadata.score` as `-0.0` and the signed bytes say `0.0`. They are different numbers (they differ in their sign bit) and no implementation merges them |
-| V-DISPLAYED-NEGATIVE-ZERO-EXPONENT | `corpus/reading-displayed-negative-zero-exponent.json` | `reading` | `2` | usage error | the receipt file displays `metadata.score` as `-0e5`: a negative zero written with an exponent and no fraction. One JSON runtime reads that text as `-0.0` and another as `0.0`, so the file is not read (the signed bytes say `0.0`; a verifier that kept the sign would accuse this receipt and one that dropped it would verify it) |
-| V-DISPLAYED-NEGATIVE-ZERO-EXPONENT-SIGNED-NEGATIVE | `corpus/reading-displayed-negative-zero-exponent-over-negative-zero.json` | `reading` | `2` | usage error | the same displayed `-0e5`, over signed bytes that say `-0.0`: the converse disagreement, refused the same way |
-| V-SIGNED-NEGATIVE-ZERO-EXPONENT | `corpus/reading-signed-negative-zero-exponent.json` | `reading` | `5` | trust not established | the signed bytes hold `-0e5`; not read by any implementation, the issuing system included; the signed bytes are then not readable, so they carry no readable `occurred_at` |
-| V-NEGATIVE-ZERO-FRACTION-EXPONENT | `corpus/reading-negative-zero-fraction-exponent.json` | `reading` | `0` | verified | the receipt displays `metadata.score` as `-0.0e5` and the signed bytes say `-0.0`: a negative zero written with a fraction is read to the same value by every implementation, with or without an exponent |
+| V-SIBLING-NEGATIVE-ZERO | `corpus/reading-sibling-negative-zero.json` | `reading-well-formed` | `1` | signature invalid | the receipt displays `metadata.score` as `-0.0` and the signed bytes say `0.0`. They are different numbers (they differ in their sign bit) and no implementation merges them |
+| V-DISPLAYED-NEGATIVE-ZERO-EXPONENT | `corpus/reading-displayed-negative-zero-exponent.json` | `reading-well-formed` | `2` | usage error | the receipt file displays `metadata.score` as `-0e5`: a negative zero written with an exponent and no fraction. One JSON runtime reads that text as `-0.0` and another as `0.0`, so the file is not read (the signed bytes say `0.0`; a verifier that kept the sign would accuse this receipt and one that dropped it would verify it) |
+| V-DISPLAYED-NEGATIVE-ZERO-EXPONENT-SIGNED-NEGATIVE | `corpus/reading-displayed-negative-zero-exponent-over-negative-zero.json` | `reading-well-formed` | `2` | usage error | the same displayed `-0e5`, over signed bytes that say `-0.0`: the converse disagreement, refused the same way |
+| V-SIGNED-NEGATIVE-ZERO-EXPONENT | `corpus/reading-signed-negative-zero-exponent.json` | `reading-well-formed` | `5` | trust not established | the signed bytes hold `-0e5`; not read by any implementation, the issuing system included; the signed bytes are then not readable, so they carry no readable `occurred_at` |
+| V-NEGATIVE-ZERO-FRACTION-EXPONENT | `corpus/reading-negative-zero-fraction-exponent.json` | `reading-well-formed` | `0` | verified | the receipt displays `metadata.score` as `-0.0e5` and the signed bytes say `-0.0`: a negative zero written with a fraction is read to the same value by every implementation, with or without an exponent |
 | V-KEYID-EMPTY | `corpus/reading-empty-key-id.json` | `reading` | `5` | trust not established | the receipt's `key_id` is the empty text. It names no key, also when a registry entry carries the empty text as its `key_id` (this registry has one, and the signature is good under it) |
-| V-SIGNED-INTEGER-1024 | `corpus/reading-integer-1024-characters.json` | `reading` | `0` | verified | the signed bytes hold an integer written with 1024 characters: the longest that is read |
-| V-SIGNED-INTEGER-1025 | `corpus/reading-integer-1025-characters.json` | `reading` | `5` | trust not established | an integer written with 1025 characters is not read by any implementation; the signed bytes are then not readable, so they carry no readable `occurred_at` |
-| V-SIGNED-INTEGER-SIGN | `corpus/reading-integer-negative-1025-characters.json` | `reading` | `5` | trust not established | a minus sign and 1024 digits: 1025 characters. The sign counts |
-| V-SIGNED-NESTED-64 | `corpus/reading-nested-64.json` | `reading` | `0` | verified | the signed bytes are nested 64 deep, the signed object itself counted: the deepest that is read |
-| V-SIGNED-NESTED-65 | `corpus/reading-nested-65.json` | `reading` | `5` | trust not established | nested 65 deep; not read by any implementation, the issuing system included; the signed bytes are then not readable, so they carry no readable `occurred_at` |
+| V-SIGNED-INTEGER-1024 | `corpus/reading-integer-1024-characters.json` | `reading-well-formed` | `5` | trust not established | the signed bytes hold an integer written with 1024 characters: outside +-(2^53-1), so not read, and the signed bytes carry no readable `occurred_at` (read until the change of 2026-11-29, when the bound was 1024 characters) |
+| V-SIGNED-INTEGER-BOUND | `corpus/reading-integer-2-53-minus-1.json` | `reading-well-formed` | `0` | verified | the signed bytes hold 9007199254740991, 2^53-1: the largest integer that is read |
+| V-SIGNED-INTEGER-BOUND-NEGATIVE | `corpus/reading-integer-negative-2-53-minus-1.json` | `reading-well-formed` | `0` | verified | -9007199254740991, -(2^53-1): the smallest integer that is read |
+| V-SIGNED-INTEGER-BEYOND | `corpus/reading-integer-2-53.json` | `reading-well-formed` | `5` | trust not established | 9007199254740992, 2^53: one beyond the bound, not read by any implementation, the issuing system included |
+| V-SIGNED-INTEGER-1025 | `corpus/reading-integer-1025-characters.json` | `reading-well-formed` | `5` | trust not established | an integer written with 1025 characters is not read by any implementation; the signed bytes are then not readable, so they carry no readable `occurred_at` |
+| V-SIGNED-INTEGER-SIGN | `corpus/reading-integer-negative-1025-characters.json` | `reading-well-formed` | `5` | trust not established | a minus sign and 1024 digits: far beyond -(2^53-1), not read |
+| V-SIGNED-NESTED-64 | `corpus/reading-nested-64.json` | `reading-well-formed` | `5` | trust not established | the signed bytes are nested 64 deep and their `metadata` is the nesting itself, a list: read, and not a record, whose signed metadata is an object (`signed_metadata_missing`; verified until the change of 2026-11-29) |
+| V-SIGNED-NESTED-64-IN-METADATA | `corpus/reading-nested-64-in-metadata.json` | `reading-well-formed` | `0` | verified | nested 64 deep, the signed object and its metadata object counted: the deepest that is read |
+| V-SIGNED-NESTED-65-IN-METADATA | `corpus/reading-nested-65-in-metadata.json` | `reading-well-formed` | `5` | trust not established | the same nesting one level deeper: 65, not read |
+| V-KEY-ID-MISMATCH | `corpus/reading-key-id-mismatch.json` | `reading-well-formed` | `1` | signature invalid | the signed metadata names key_id `corpus_reading_other_v1` and the receipt is presented under `corpus_reading_v1`: where the signed metadata names a key_id, the receipt's is that text (`key_id_mismatch`) |
+| V-COSIGNATURE-STRIPPED | `corpus/reading-cosignature-stripped.json` | `reading-well-formed` | `5` | trust not established | the signed `metadata.cosign.status` is `signed` and the receipt carries no member `cosignature`: it was stripped (`cosignature_stripped`) |
+| V-COSIGNATURE-NULL | `corpus/reading-cosignature-null.json` | `reading-well-formed` | `5` | trust not established | the signed `metadata.cosign.status` is `signed` and the receipt's member `cosignature` is null: a value that is not an object whose `signature`, `key_id`, `signed_payload` and `receipt_hash` are text is no co-signature, so the receipt was stripped (`cosignature_stripped`; until the change of 2026-11-29 any member passed this check) |
+| V-COSIGNATURE-EMPTY | `corpus/reading-cosignature-empty-object.json` | `reading-well-formed` | `5` | trust not established | the same with the member `cosignature` an empty object (`cosignature_stripped`) |
+| V-REGISTRY-ENTRY-MALFORMED | `corpus/verified.json` | `corpus` | `5` | trust not established | the receipt's own entry passes every check, and another entry of the registry (`corpus_badfp_v1`) does not hash to its own fingerprint: the registry is one trust root, and an entry that fails its own form is never dropped, so the registry is refused as a whole (`key_file_malformed`, since the change of 2026-11-29) |
+| V-PQ-EXPECTED | `corpus/verified.json` | `pq-pinned` | `5` | trust not established | the registry also holds an ML-DSA-87 entry, so a post-quantum signature over the receipt is expected, and these verifiers check none (`pq_missing`; `--allow-classical-only` lifts it) |
+| V-ALGORITHM-UNKNOWN | `corpus/verified.json` | `algorithm-unknown` | `2` | usage error | an entry of the registry names its algorithm `Ed25519`, not `ed25519`: the registry is not read, whichever entry the receipt names (`verdict_code: key_algorithm_unknown`) |
+| V-RETIRED-NO-END | `corpus/verified.json` | `retired-open` | `5` | trust not established | the receipt's entry is `retired` and has no `valid_to`: no end to its window is no standing (`key_status_not_active`) |
+| V-SIGNED-NESTED-65 | `corpus/reading-nested-65.json` | `reading-well-formed` | `5` | trust not established | nested 65 deep; not read by any implementation, the issuing system included; the signed bytes are then not readable, so they carry no readable `occurred_at` |
 | V-KEY-PADDING | `corpus/reading-key-extra-padding.json` | `reading` | `5` | trust not established | the entry's `public_key` is a full base64 group followed by one more `=`. That text is not base64, so the entry has no key bytes and cannot hash to its own fingerprint (a decoder that drops the stray `=` reads 33 bytes that do hash to it; that reading is refused) |
 | V-ENTRIES-EMPTY | `corpus/verified.json` | `empty-entries` | `5` | trust not established | the registry's `entries` is an empty list: a registry was supplied and it names no key, the same question as an unnamed `key_id` (and not the answer for a registry that was not supplied) |
-| V-RETIRED-OUT | `corpus/retired-key-out-of-window.json` | `corpus` | `5` | trust not established | retired key, `occurred_at` after `valid_to`; retirement refuses post-window signatures |
+| V-RETIRED-OUT | `corpus/retired-key-out-of-window.json` | `well-formed` | `5` | trust not established | retired key, `occurred_at` after `valid_to`; retirement refuses post-window signatures |
 | V-DUPKEY | `corpus/verified.json` | `duplicate` | `5` | trust not established | the registry names one `key_id` more than once, so position would select the verdict; an internally inconsistent trust root gives no basis to judge |
 | V-NO-REGISTRY | `corpus/verified.json` | `none` | `5` | trust not established | no registry supplied; a key arriving with the evidence establishes nothing |
 | V-WRONG-REGISTRY | `corpus/verified.json` | `live` | `5` | trust not established | the published registry does not name this corpus `key_id`; a finding about the command line, not the receipt |
-| V-COMPROMISED | `corpus/compromised-key.json` | `corpus` | `6` | key compromised | signature valid and in window, under a key the registry marks compromised |
+| V-COMPROMISED | `corpus/compromised-key.json` | `well-formed` | `6` | key compromised | signature valid and in window, under a key the registry marks compromised |
 | V-NO-RECEIPT | `none` | `corpus` | `2` | usage error | no `--receipt`; says nothing about any receipt |
 | V-ARGV-ODD | `dangling` | `corpus` | `2` | usage error | `--receipt` with no value; a malformed invocation must not be read as a verdict |
 | V-ARGV-UNKNOWN | `unknown-argument` | `corpus` | `2` | usage error | the receipt and registry of V-VERIFIED, and one argument the verifier does not take; an argument skipped in silence could be a comparison the caller asked for, so nothing is judged |
@@ -145,10 +168,13 @@ order and stop at the first that fires:
    unreadable when it is larger than 1,048,576 bytes, or is not JSON that every implementation
    reads to the same value (the reading rule, stated in full in the last section): besides invalid
    JSON and bytes that are not UTF-8, that means `NaN` or `Infinity`, a number beyond a double, an
-   integer written with more than 1024 characters (its sign included), a string with an unpaired
+   integer outside +-(2^53-1) (since the change of 2026-11-29; before, one of more than 1024 characters), a string with an unpaired
    surrogate, an object that repeats a member name at any depth, nesting more than 64 levels deep,
    and text after the value. The signed bytes are read by the same rule, with no exception; signed
-   bytes that are not read are a step 2 answer, because they are inside a file that was read.
+   bytes that are not read are a step 2 answer, because they are inside a file that was read. A
+   registry an object entry of which names no `algorithm`, or one that is not exactly `ed25519` or
+   `mldsa87`, is not read either (`verdict_code: key_algorithm_unknown`, the one exit-`2` answer
+   that names a code: the form of an input that was read).
 2. **`5`** — no registry; `key_id` absent from the registry (a `key_id` that is the empty text
    names no key and is absent from every registry); `key_id` present more than once;
    entry status missing or outside the defined four; status `example`; fingerprint absent or not
@@ -156,15 +182,34 @@ order and stop at the first that fires:
    the entry's `public_key` not 32 raw bytes (2026-09-20); the entry's `valid_from` or
    `valid_to` unreadable (the window's bounds, BEFORE the receipt's instant — 2026-09-20);
    `occurred_at` absent or not the accepted timestamp form (the signed bytes that are not JSON
-   every implementation reads alike, by the rules of step 1, carry no readable `occurred_at`). A
+   every implementation reads alike, by the rules of step 1, carry no readable `occurred_at`); the
+   signed `metadata` not an object (`signed_metadata_missing`). ONE PUBLIC KEY, ONE STANDING (since
+   2026-11-29): status `retired` with no `valid_to` is a status outside good standing too
+   (`key_status_not_active`). THE REGISTRY IS ONE TRUST ROOT (since 2026-11-29, default deny): once
+   the named entry's own status, fingerprint, key and window's bounds are judged, every other entry
+   of the registry must pass its own form (an object; a `key_id` that is text; a `public_key` that
+   is canonical base64 of its algorithm's length, 32 bytes for `ed25519` and 2,592 for `mldsa87`; a
+   `public_key_fingerprint` that is the SHA-256 of those bytes; a `valid_from` that is an instant and
+   a `valid_to` that is null or an instant), else the registry is refused as a whole
+   (`key_file_malformed`): no entry is dropped in silence, so a compromised entry written in a form a
+   verifier does not read never leaves its key's standing. Then every other entry that holds the same
+   public key is judged by the same steps (its status, `example`), and the window is the latest
+   `valid_from` and the earliest `valid_to` of them all. A
    registry that is not a JSON object, or whose `entries` is absent, null or not a list, is
    "`key_id` absent from the registry"; so is an `entries` that is an empty list, and one none of
    whose elements is an object with that `key_id`; an element that is not an object names no key.
 3. **`1`** — `receipt_hash` absent or mismatched; a sibling field contradicting the signed bytes;
-   signature failing to verify, which includes the Ed25519 refusals below.
-4. **`6`** — status `compromised`.
+   the receipt's `key_id` not the `key_id` its signed metadata names, where it names one
+   (`key_id_mismatch`); signature failing to verify, which includes the Ed25519 refusals below.
+4. **`6`** — status `compromised`, of the named entry or of any other entry of its public key.
 5. **`5`** — `occurred_at` outside `[valid_from, valid_to)`.
-6. **`0`** — otherwise.
+6. **`5`** — whatever flag is given: the signed `metadata.cosign.status` is `signed` and the receipt carries no co-signature: no
+   member `cosignature`, or one that is not an object whose `signature`, `key_id`, `signed_payload` and
+   `receipt_hash` are text (null, empty or another type; since 2026-11-29) (`cosignature_stripped`); then, unless `--allow-classical-only` is given, the registry
+   holds an entry whose `algorithm` is `mldsa87`: a post-quantum signature is expected, and these
+   verifiers check none (`pq_missing`). The conformance corpus's rows of classes K, R and Q pin these
+   answers; the issuing system's own verdict judges exported receipts, which name no co-signature.
+7. **`0`** — otherwise.
 
 **Why the trust questions of step 2 precede every accusation.** Steps 2 and 5 mean *we cannot
 judge this*; step 3 means *this receipt is bad*. An accusation requires standing. Concretely: a
@@ -279,19 +324,27 @@ The refusals have no verdict code of their own: every one of them prints
 **V-KEYSUB — `key_id` is not inside the signed bytes.** A receipt names the registry entry that
 judges it, so a presenter holding one signature can select which entry applies by editing an
 unsigned field. In this corpus `corpus_active_v1` and `corpus_revoked_v1` carry the same public
-key, and the same bytes verify under either. **Exit `0` is the documented v1 behaviour and the
-matrix asserts it**, so the limitation is pinned rather than forgotten. It is unenforceable in v1
-and is closed by the v2 preimage (domain separation), at which point the row's **v2 expectation**
-becomes a non-zero exit. **The flip changes the v2 expectation only and never the v1 one:**
-v1-format receipts keep exit `0` under this limitation permanently, and once v2 exists the matrix
-asserts per format. Until then, **a production registry must never hold one public key under two
-entries.**
+key. Until 2026-11-29 the same bytes verified under either, exit `0`,
+recorded here as a limitation of the v1 format. That change CLOSES it for every reader, v1
+receipts included, by two rules (a departure from what this section stated before: that v1
+receipts would keep exit `0` permanently, and that duplicate public keys must never become an error
+at the verifier): **a key's standing is its public key's**, so the strictest standing of every
+entry that holds the key decides (V-KEYSUB is now exit `5`, the revoked entry's
+`key_status_not_active`); and **where the signed metadata names a `key_id`, the receipt's must be
+that text** (`key_id_mismatch`, exit `1`). The rows that judge one entry's own standing use a
+registry in which that entry is the only holder of its key (`active-alone`, `expired-alone`,
+`edge-alone`, `before-alone`). A production registry still never holds one public key under two
+entries. **The registry is one trust root** (the same change, default deny): an entry that fails its
+own form is never dropped, so a registry with one is refused as a whole (`key_file_malformed`,
+V-REGISTRY-ENTRY-MALFORMED); the rows whose own entry passes every check, and which judge something
+else, use a registry every entry of which passes its own form (`well-formed`, the `-alone`
+registries, `small-order-key-well-formed`, `reading-well-formed`), and `corpus` and `reading` keep
+the rows about an entry of their own that fails its form (V-FINGERPRINT, V-KEY-PADDING,
+V-BOUND-FROM-NOT-A-DAY, V-BOUND-TO-NOT-A-DAY), whose own check comes first.
 
-**Duplicate detection is on `key_id` only.** V-DUPKEY fires when one `key_id` appears more than
-once. **Duplicate public keys across distinct `key_id`s are not an error at the verifier and must
-not become one** — that is the shape the reused-key fixtures in this corpus depend on. Why a real
-registry must avoid them regardless is V-KEYSUB above, which is a different finding with a
-different closer.
+**Duplicate detection is on `key_id`, and standing on the public key.** V-DUPKEY fires when one
+`key_id` appears more than once. Duplicate public keys across distinct `key_id`s are not refused as
+such: each entry of the key is judged, and the strictest answer is the key's (V-KEYSUB above).
 
 ## One stricter rule considered and not adopted
 
@@ -408,9 +461,11 @@ on a DISPLAYED field rests on that reader for the displayed side, and a row whos
 3. *A repeated member name* is not read, at any depth, the names compared after their escapes are
    decoded (`"\u006fccurred_at"` is `occurred_at`). There is no first-wins and no last-wins: a
    document that says a thing twice has not said it.
-4. *Numbers.* `NaN`, `Infinity` and a number beyond a double are not read; an integer written with
-   more than 1024 characters, its sign included, is not read (the stricter of the limits the three
-   runtimes had; it was 4300 digits in the paragraph above). A negative zero written with
+4. *Numbers.* `NaN`, `Infinity` and a number beyond a double are not read; an integer outside
+   +-(2^53-1) is not read (since the change of 2026-11-29, the one bound of every reader of these
+   records: the canonical form's integer range, which bin/lab-verify, the libraries and the issuing
+   system read by; before, an integer written with more than 1024 characters, the stricter of the
+   limits the three runtimes had; it was 4300 digits in the paragraph above). A negative zero written with
    an exponent and no fraction (`-0e5`) is not read: Python's JSON reader keeps its sign (`-0.0`)
    and Erlang's drops it (`0.0`), measured on every number text of a grid of 2,688 and found for
    this form alone. Written with a fraction (`-0.0`, `-0.0e5`) every reader keeps the sign, and it
@@ -418,8 +473,12 @@ on a DISPLAYED field rests on that reader for the displayed side, and a row whos
 5. *Text.* Bytes that are not UTF-8, a string holding an unpaired surrogate, and text after the
    value are not read.
 6. *Instants* are the fixed form and a real calendar instant, as stated under the signing window.
-7. *Base64* (the registry's key, the signature) is read only in its padded form: groups of four
-   characters of the standard alphabet, the last group padded with `=` to four, nothing else.
+7. *Base64* (the registry's key, the signature) is read only in its padded, canonical form: groups
+   of four characters of the standard alphabet, the last group padded with `=` to four, nothing
+   else, and the text must be what encoding its bytes gives back. The unused low bits of the last
+   character (two before `=`, four before `==`) are zero: a decoder drops them, so without this one
+   signature has up to 16 spellings that read to the same bytes. A text that is not the encoding
+   of its bytes has no bytes.
 8. *Displayed against signed.* Two numbers are the same only with the same type, value and sign:
    `-0.0` is not `0.0`, as `1` is not `1.0`.
 
@@ -431,7 +490,7 @@ every other way the signed bytes can be unread already answers this code, and a 
 one member of that class would split the class. To give it one later is a taxonomy row and one
 string in three places. An empty `key_id` and an empty `entries` are `registry_missing_key`; a key
 in a base64 form that is not read has no readable bytes, so its fingerprint cannot match:
-`key_fingerprint_mismatch`. No exit meaning and no `verdict_code` was added.
+`key_fingerprint_mismatch`; a signature in such a form is `signature_malformed`. No exit meaning and no `verdict_code` was added.
 
 **What the rule costs, stated.** Nothing the two verifiers published before this refused is now
 read: on every fixture and every probe, an input either keeps its answer or moves from "read" to
@@ -502,12 +561,14 @@ today (whether any caller of the builder can hand it one was not examined): this
 lab chain, which reads the bytes with its general JSON reader, does not refuse them. No such
 record was built, and none is known.
 
-**Why 1024, 64 and 1,048,576.** 1024 is the limit the issuing system's general JSON reader has on
-an integer token, and the rule takes the stricter side. 64 is the depth the paragraph above set.
+**Why +-(2^53-1), 64 and 1,048,576.** +-(2^53-1) is the canonical form's integer range, the range
+every record the issuing system signs keeps to, and the bound every other reader of these records
+already had; the receipt verifiers took 1024 characters (the issuing system's general JSON reader's
+limit on an integer token) until the change of 2026-11-29, and the rule now takes the stricter side. 64 is the depth the paragraph above set.
 1,048,576 bytes is far above any file in this corpus (the largest is under 8 KB), and the issuing
 system bounds the signed bytes of a chain receipt at 4096 bytes. Its append of a chain receipt also
-refuses to sign bytes this rule does not read (a record nested beyond 64, or holding an integer of
-more than 1024 characters), so a chain receipt appended since this change is one that it, and
+refuses to sign bytes this rule does not read (a record nested beyond 64, or holding an integer
+outside +-(2^53-1)), so a chain receipt appended since this change is one that it, and
 either verifier, reads. That sentence is about the append of a chain receipt and no other signing
 path of the issuing system.
 
@@ -645,3 +706,17 @@ Each of these values given as the time exits `2`, in both verifiers: "", "2026-1
 of these, added to an invocation that passes without it, exits `2` in both verifiers, and nothing is judged:
 `--att 2026-11-13T15:57:00Z`, `--AT 2026-11-13T15:57:00Z`, `--time 2026-11-13T15:57:00Z`, `-at 2026-11-13T15:57:00Z`, `2026-11-13T15:57:00Z`, `--at 2026-11-13T15:57:00Z --verbose`. The message names the argument's position and does not echo it. Verifiers before this change skipped such an
 argument.
+
+## A runtime that refuses Ed25519 (added 2026-11-29)
+
+An Erlang/OTP built for FIPS mode refuses EdDSA: `:crypto.verify(:eddsa, ...)` raises `{:notsup, ...}`. Measured on
+OTP 28 (erts 16.4.0.8) built for FIPS, OpenSSL 3.5.9 with its FIPS provider as the default (`fips=yes`) and
+`-crypto fips_mode true`: before this change
+`verify_receipt.exs` answered a valid receipt (`corpus/reading-control.json` under
+`corpus/registry-reading-well-formed.json`, exit `0` on an OTP that is not in FIPS mode) exit `1`
+`signature_malformed`, an accusation. That is the runtime declining the algorithm, not a fact about the receipt.
+`verify_receipt.exs` now asks before it reads any input (FIPS mode enabled, or a verify of RFC 8032's test 1 that does
+not answer true) and again at the signature's verify, and in either case answers exit `2` with
+`verdict_code: ed25519_unavailable_in_runtime`: nothing was judged. No exit was added (`0 1 2 5 6` stand). The message
+names `verify_receipt.py`, which uses the Python standard library only and is not affected. `verify_receipt.py` never
+answers this code. The upstream report: https://github.com/erlang/otp/issues/12305.

@@ -67,7 +67,7 @@ ELIXIR_FUNCTION = re.compile(r"(?<![A-Za-z0-9_.])([A-Z][A-Za-z0-9]*(?:\.[A-Z][A-
                              r"(?![0-9A-Za-z])")
 MODULE_DEFINED = re.compile(r"^\s*defmodule\s+([A-Z][A-Za-z0-9.]*)\s+do\b", re.M)
 # modules of Elixir itself that this repository's pages name a function of
-ELIXIR_OWN_MODULES = {"IO", "String"}
+ELIXIR_OWN_MODULES = {"Base", "IO", "String"}
 # the top folders of the issuing server's tree
 SERVER_FOLDERS = {".github", "artifacts", "assets", "bench", "bin", "config", "docs", "lab", "lib", "ops", "priv",
                   "rel", "scripts", "test", "toolchain", "tools", "vectors"}
@@ -104,8 +104,6 @@ SECRET_SHAPE = re.compile("sk_li" + "ve_[0-9A-Za-z]{8,}|(?<![0-9A-Z])A[KS]" + "I
 # and 3 do not read them; checks 2 and 4 do.
 PINNED_COPIES = {
     "verifier/lab-verify": "a copy of Requisition's file; its comments cite files of the issuing server's source tree",
-    "verifier/verify_offline.py": "a copy of requisition-aws's file; its comments cite files of the issuing server's "
-                                  "source tree",
 }
 # Paths that hold the name of a folder of the issuing server's tree and are files a reader can open elsewhere, or
 # files of a system or of a tool's own install folder. Each is used by a file here, and none is a path of this
@@ -143,6 +141,11 @@ PATH_COPIES = {
     "elixir/CHECKPOINTS.md": "the same page, in the Hex package",
     "elixir/VERDICTS.md": "a copy of the public receipt-verification release's page of verdicts, in the Hex package; "
                           "one line cites a page of the issuing server's source tree",
+    "verifier/verify_offline.py": "a copy of requisition-aws's file; its comments name files of that repository "
+                                  "(its vectors and its vendored verifier's notes)",
+    "tools/conformance_run.py": "a copy of the conformance runner Requisition's and requisition-aws's tests run; its "
+                                "default helper path is the issuing server's layout (conformance/run.sh gives this "
+                                "kit's)",
 }
 # The `hands` label that the evaluation environment signs into every record carries a reference number. Check 3
 # does not read the label where it is signed (the `hands` member of a `signed_payload`, once per payload), nor a

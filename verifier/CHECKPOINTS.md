@@ -52,20 +52,45 @@ Yours, the relying party's, never taken from the bundle under test:
   <N|any|all> <member>...`, `quorum <name|none>`, `#` comments), the log key, the keys of the evaluation
   environment's witnesses you rely on, the groups and the quorum. At least one `log` line is required. A group's N is
   a decimal from 1 to the number of its members, written with no sign and no leading zero (`+2` and `02` are usage
-  errors).
+  errors). How the file is read, and what makes it a usage error (exit 2), is the next section.
 - `--held-size N --held-root ROOT`: the largest tree size you hold and its base64 SHA-256 root.
 - `--held-state FILE`: instead of the two flags, a file you keep, `{"origin": ..., "root": ..., "size": ...}`. An
   absent file means nothing is held, and the output says so.
 - `--write-held-state`: after a full pass, write the checkpoint's origin, size and root to the `--held-state` file,
-  if its size is larger than the held size. Never written otherwise, and never lowered.
+  if its size is larger than the held size. Never written otherwise, and never lowered. Only the outermost tool of a
+  run writes it: `bin/lab-verify` and `verify_offline.py` never hand the flag to the tool they run, and write the file
+  themselves once their own verdict is a pass, so a record they refuse never moves it.
 
 The held-state file resists a rollback only as far as the file itself does. If it is lost or reset, the next
 checkpoint is compared with nothing. If it is restored from a backup, copied from an older machine, or written by
 someone else, the next checkpoint is compared with that older or chosen state, and check 3 proves only "not older than
 that". The file carries no signature or checksum of its own, so nothing in it shows where it came from. Keep it where
-you keep other security state. It is written in place after the pass. If that write cannot be made, the run is a
-usage error (exit 2). If the write is cut off, the next run refuses the file as unreadable (exit 2) rather than treat
-it as empty.
+you keep other security state. It is never written in place: the tool takes a lock file beside it, `<file>.lock`
+(created, never waited on: if it exists the run is a usage error, exit 2, naming it, for you to remove when no other
+run holds it), reads the file again, and only when it is still what the run read at its start replaces it with a
+temporary file written in the same folder, flushed, synced and renamed over it. A file another run changed meanwhile
+is left as it is, and the answer says so (`the held-state file changed during this run; not written`; the verdict
+stands). If the write cannot be made, the run is a usage error (exit 2) and the file is as it was.
+
+**The witness policy, read by one rule.** Both verifiers read a policy by the same text, so they read the same
+bytes to the same policy or both refuse them (usage, exit 2):
+
+1. Every byte is printable ASCII (0x20 to 0x7E) or LF (0x0A). Any other byte, wherever it is (a tab, a CR, a
+   no-break or other Unicode space, a letter outside ASCII, in a name or in a comment), and the policy is not read.
+2. Lines are split on LF. A line's comment starts at its first `#`. Fields are split on the space alone, and empty
+   fields are dropped, so two spaces between fields are one separator.
+3. Each line has exactly its kind's fields: `log <vkey>` two, `witness <name> <vkey>` three, `quorum <name>` two
+   (`quorum none` included), `group <name> <N|any|all> <member>...` four or more. A trailing field is not ignored.
+4. One key is one component. A group names a member once. No two `log` or `witness` lines carry the same raw public
+   key (the key's bytes after its type byte), whatever their names or key types: one key under two witness names,
+   one raw key under two vkey names, one log key on two `log` lines, and a log key used again as a witness key are
+   each refused. No witness or group is named `none`, the word `quorum none` gives its own meaning.
+5. One path per witness of the evaluation environment. The quorum reaches each witness of the evaluation
+   environment by one path: a witness that the quorum reaches by two paths (a group and that witness under one
+   parent, two groups that both name it, or a group named by two groups, at any depth) is refused,
+   `checkpoint_witness_reached_twice`. A group the quorum does not reach is not judged by this rule. Nesting that
+   reaches each witness of the evaluation environment once is read. The quorum is then counted over distinct keys
+   under distinct names, each in one place, so one cosignature never fills two places of a quorum.
 
 From the bundle under test:
 
@@ -121,6 +146,8 @@ log's account of it. The last line names the code:
 - `checkpoint_quorum_not_met`: in the evaluation environment, the witnesses that cosigned do not meet your quorum.
 - `checkpoint_algorithm_unsupported`: your policy names an ML-DSA-44 (type 0x06) key of an evaluation environment
   witness; these verifiers compute Ed25519 only.
+- `checkpoint_witness_reached_twice`: your policy's quorum reaches one witness of the evaluation environment by more
+  than one path (rule 5 of the policy above).
 - `checkpoint_transition_unendorsed`: the key-transition record does not name this log, both keys and an
   endorsement, or its endorsement is not by a log key your policy names.
 - `checkpoint_before_transition`: the checkpoint the new key signed is smaller than the point the old key endorsed

@@ -14,7 +14,12 @@
 # The mldsa-py verifier needs only python3.
 # INTEROP_CASES   a different cases file (default: interop/cases.tsv)
 # INTEROP_BUILD   a folder for compiled harnesses and caches (default: a new temporary folder, removed at the end)
-# Nothing is downloaded. Exit 0 only when every verifier that ran agreed on every case and at least one ran.
+# Nothing is downloaded. Exit 0 only when (1) the cases file is the release's: interop/cases.tsv, and
+# interop/build-cases.py --check derives the same file; (2) every verifier that ran agreed on every case and reports
+# exactly as many cases as the file holds (a line's case counts are added: "239 cases ...; 21 cases ... not run");
+# and (3) at least one ran. Given another cases file (INTEROP_CASES), the run ends "not the release's cases file: no
+# verdict about the release" with exit 4 when every verifier agreed (1 on a disagreement). A release file that
+# build-cases.py does not derive is exit 1, and no verifier runs.
 here=$(cd "$(dirname "$0")" && pwd)
 cases=${INTEROP_CASES:-$here/cases.tsv}
 if [ -n "${INTEROP_BUILD:-}" ]; then
@@ -25,11 +30,24 @@ fi
 trap '[ -z "$made" ] || rm -r "$build"' EXIT
 ran=0; bad=0
 log="$build/run-all.stderr"
+total=$(grep -c . "$cases" 2>/dev/null) || total=0
+release=1
+if [ "$cases" != "$here/cases.tsv" ] && ! cmp -s "$cases" "$here/cases.tsv"; then release=0; fi
+if [ "$release" -eq 1 ] && ! python3 -B -I "$here/build-cases.py" --check >"$log" 2>&1; then
+  printf 'interop/cases.tsv is not the file interop/build-cases.py derives (%s): no verifier was run\n' "$(tail -n 1 "$log")"
+  exit 1
+fi
 
 # run NAME COMMAND...: the command's stdout is the verifier's result line
 run() {
   name=$1; shift
   line=$("$@" 2>"$log"); code=$?
+  counted=$(printf '%s\n' "$line" | grep -oE '[0-9]+ cases' | awk '{ n += $1 } END { print n + 0 }')
+  if [ "$code" -le 1 ] && [ "$counted" -ne "$total" ]; then
+    ran=$((ran + 1)); bad=$((bad + 1))
+    printf '%s: FAILED: it reports %s cases, the cases file holds %s: %s\n' "$name" "$counted" "$total" "$line"
+    return
+  fi
   case $code in
     0) ran=$((ran + 1)); printf '%s\n' "$line" ;;
     1) ran=$((ran + 1)); bad=$((bad + 1)); if [ -n "$line" ]; then printf '%s\n' "$line"; else printf '%s: FAILED (exit 1): %s\n' "$name" "$(tail -n 1 "$log")"; fi ;;
@@ -94,4 +112,9 @@ cverifier wolfssl WOLFSSL_PREFIX WOLFSSL_VERIFY
 cverifier botan BOTAN_PREFIX BOTAN_VERIFY
 
 printf 'verifiers run: %s, with a disagreement or an error: %s\n' "$ran" "$bad"
+if [ "$release" -eq 0 ]; then
+  printf "not the release's cases file: no verdict about the release\n"
+  [ "$bad" -eq 0 ] && exit 4
+  exit 1
+fi
 [ "$ran" -gt 0 ] && [ "$bad" -eq 0 ]

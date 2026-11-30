@@ -67,11 +67,15 @@ run_case "30 February is a usage error, and nothing passes" decision 2 "NO SENTE
 run_case "a flag one letter longer than --at is a usage error: no argument is skipped" decision 2 "NO SENTENCE" --att 2026-11-13T15:57:00Z
 run_case "a value with no flag before it is a usage error, and nothing passes" decision 2 "NO SENTENCE" 2026-11-13T15:57:00Z
 
-# The receipt verifier alone, on the decision's Ed25519 envelope: it passes, and an argument it does not take is a
-# usage error. A verifier that skipped "--att TIME" would pass and compare nothing, in silence.
+# The receipt verifier alone, on the decision's Ed25519 envelope with its co-signature beside it: it passes, and an
+# argument it does not take is a usage error. A verifier that skipped "--att TIME" would pass and compare nothing, in
+# silence. The key file pins ML-DSA-87 keys and the receipt verifier checks no ML-DSA-87 signature, so it is told
+# that the relying party accepts the Ed25519 signature alone (--allow-classical-only); verify_offline.py, above, is
+# the check of both signatures.
 python3 -I -c 'import json, sys
-json.dump(json.load(open(sys.argv[1]))["decision"], open(sys.argv[2], "w"))' "$here/record/decision.json" "$work/envelope.json" || exit 2
-receipt() { python3 -I "$here/verifier/verify_receipt.py" --receipt "$work/envelope.json" --registry "$here/record/public-keys.json" "$@"; }
+r = json.load(open(sys.argv[1]))
+json.dump(dict(r["decision"], cosignature=r["cosignature"]), open(sys.argv[2], "w"))' "$here/record/decision.json" "$work/envelope.json" || exit 2
+receipt() { python3 -I "$here/verifier/verify_receipt.py" --receipt "$work/envelope.json" --registry "$here/record/public-keys.json" --allow-classical-only "$@"; }
 receipt > "$work/output.txt" 2>&1; plain=$?
 receipt --att 2026-11-13T15:57:00Z > "$work/unknown.txt" 2>&1; unknown=$?
 if [ "$plain" = 0 ] && grep -q -x -F "$sentence" "$work/output.txt" && [ "$unknown" = 2 ] && ! grep -q -x -F "$sentence" "$work/unknown.txt"

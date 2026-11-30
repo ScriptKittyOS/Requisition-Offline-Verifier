@@ -18,6 +18,21 @@ The public key file was written on the signing host from the answers of AWS KMS 
 keys. Before publication the two public keys in it were compared with `GetPublicKey` answers fetched
 separately, as the account that owns the keys.
 
+## Release 0.3.0
+
+The verifier files of this release (the table below) are their sources after the changes of release 0.3.0: one set
+of rules shared by every public verifier of these records, pinned by the conformance corpus in `conformance/`. As
+before, the source commits are identified by each file's SHA-256 in the tables. What changed is in `CHANGELOG.md`.
+
+- `conformance/` is the conformance corpus: 2,168 cases with `cases.json`, the one code table `codes.json`, and
+  `MANIFEST.sha256` (`c6ff6de8be3a9340ac0fafddcad25a6032cf7b01f4ee12a6311879508e1d47e5`), the same bytes as the copies in the requisition-aws and requisition-ts repositories. Its
+  files are written by `conformance/tools/build.py` from a public seed text; every key in it is synthetic.
+- `conformance/run.sh` runs it through this kit's verifiers with `tools/conformance_run.py`, which is, byte for byte,
+  the runner of Requisition's and requisition-aws's own tests (SHA-256 `2159aebf630bec10fabf47ab54ba0f2e4a503f3c1f1f0a29e37b1cb49be3b34a`).
+- The kit's tag `v0.2.0` refuses the records the evaluation environment has signed since 2026-11-19, whose `hands`
+  label is spelled without its earlier suffix; this release accepts both spellings (the kit's own `record/` signs the
+  earlier one, and `verify.sh` runs it).
+
 ## The verifier
 
 Copied from two private source repositories at the commits below. The commits are in those repositories' main
@@ -25,9 +40,9 @@ history.
 
 | File | Source path | Source commit | SHA-256 | Changes |
 |---|---|---|---|---|
-| `verifier/verify_offline.py` | `bin/verify_offline.py` (requisition-aws) | see the note below the table | `ad92f71826e8eca0a4012b6f958c4f4da25a9849fd7cce9c4f0e71d6d08b7248` | none |
-| `verifier/lab-verify` | `bin/lab-verify` (requisition) | see the note below the table | `a60f27d3e36540f72d4372768cff2616fb7ecbef5626e4c68581a07c270fefac` (source file: `f1eb3e83eaca075343a88d4431de0ba0a893b3bf1a15bce9dabf7659acb28b94`) | one: see below |
-| `verifier/verify_receipt.py` | `bench/holytrinity-v2/verifier/verify_receipt.py` (requisition) | see the note below the table | `7eb65bcd2cf2d87e962e32603702315397b41c2d19d386629782e4713bc90351` | none |
+| `verifier/verify_offline.py` | `bin/verify_offline.py` (requisition-aws) | see the note below the table | `cfd5dce7bec42ae509159b894765152d126dd050a8e30d6092fba222c5ba3a39` | none |
+| `verifier/lab-verify` | `bin/lab-verify` (requisition) | see the note below the table | `00a3e5b93cc896680eaf271f9c0fe694de9f6b9f8165e17dc96049943474cb08` (source file: `fbad20aa55a793d09386b1567ee626088a23f5485c32c3654c667ad91a040960`) | one: see below |
+| `verifier/verify_receipt.py` | `bench/holytrinity-v2/verifier/verify_receipt.py` (requisition) | see the note below the table | `ea511d6d8b5c7853745b535e03af68e0caa78a891be6f5fac5392db63f5a3c93` | none |
 | `verifier/vendor/mldsa.py` | mldsa-py 1.0.1, `src/mldsa/mldsa.py` | upstream release | `0e8885d01ed76919f3152caa160f90949c03efc6a3748865aaf4beb2737c7a4a` | none |
 | `verifier/vendor/LICENSE.mldsa` | mldsa-py 1.0.1, `LICENSE` | upstream release | `74b344a43288283ca7896b38d859bd6b91035110bb9c69856afbc60a01ff65e4` | none |
 
@@ -44,7 +59,7 @@ table (for `lab-verify`, the source file's).
 that path was changed. Nothing else differs. The complete difference from the source file:
 
 ```diff
-179,185c179
+194,200c194
 < VERIFIER = os.path.join(
 <     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 <     "bench",
@@ -410,7 +425,7 @@ Added on 2026-11-16.
 | Document on the evaluation environment's log checkpoint check | Source | Source commit | SHA-256 | Changes |
 |---|---|---|---|---|
 | `CHECKPOINTS.md` | `CHECKPOINTS.md` (requisition-aws) | the change for the next release | `ca45752f4c07f831a20615c15a7965ea9b3b6b2a6e8e1898f11b283fed9005ab` | none |
-| `verifier/CHECKPOINTS.md` | `bench/holytrinity-v2/verifier/CHECKPOINTS.md` (requisition) | the change for the next release | `b63ab4e0e2967b3a2523ce86e87b5539cad24df1b666d6f35fc13058d794e83b` | none |
+| `verifier/CHECKPOINTS.md` | `bench/holytrinity-v2/verifier/CHECKPOINTS.md` (requisition) | the change for the next release | `03def2f471c9345c3b8cfe49d4b61f8591e45e071de49e1dbb8cae4e74697ed6` | none |
 
 The two documents are copied unchanged, so they name places in their source trees. Here:
 
@@ -513,10 +528,10 @@ library and a command. It is not run by
 
 | Package file (its checkpoint files concern the evaluation environment's log) | Source | Source commit | SHA-256 | Changes |
 |---|---|---|---|---|
-| `elixir/sources/verify_receipt.exs` | `bench/holytrinity-v2/verifier/verify_receipt.exs` (requisition) | the change for the next release, as for the verifier above | `145e062865809dc88ab616629022e0579dbc32d04efc93c8700707dcf72d4800` | none |
-| `elixir/sources/verify_receipt_checkpoint.exs` | `bench/holytrinity-v2/verifier/verify_receipt_checkpoint.exs` (requisition) | the change for the next release, as for the verifier above | `c575f8875d67eba418b4853db2f7cbd67a0dc79d1eda60f9920f7746e578e9b4` | none |
-| `elixir/VERDICTS.md` | `bench/holytrinity-v2/verifier/VERDICTS.md` (requisition) | the change for the next release, as for the verifier above | `d6756ed459a429a072f45d6a6586fd00fc13f33e2866d481238e9712af7f85c8` | none |
-| `elixir/CHECKPOINTS.md` | `bench/holytrinity-v2/verifier/CHECKPOINTS.md` (requisition) | the change for the next release, as for the verifier above | `b63ab4e0e2967b3a2523ce86e87b5539cad24df1b666d6f35fc13058d794e83b` | none |
+| `elixir/sources/verify_receipt.exs` | `bench/holytrinity-v2/verifier/verify_receipt.exs` (requisition) | the change for the next release, as for the verifier above | `1aefec4760023199370750d381b84600de981117005eb6635b66e5010a0b9385` | none |
+| `elixir/sources/verify_receipt_checkpoint.exs` | `bench/holytrinity-v2/verifier/verify_receipt_checkpoint.exs` (requisition) | the change for the next release, as for the verifier above | `6171eb69134c04e903eac3b35b91cb95140b088caf7e542881a19408c75ef7c1` | none |
+| `elixir/VERDICTS.md` | `bench/holytrinity-v2/verifier/VERDICTS.md` (requisition) | the change for the next release, as for the verifier above | `c54ce7436f1503fc474aa1e98d9d22e092c47679ad0b17249ab3d11ab77787e2` | none |
+| `elixir/CHECKPOINTS.md` | `bench/holytrinity-v2/verifier/CHECKPOINTS.md` (requisition) | the change for the next release, as for the verifier above | `03def2f471c9345c3b8cfe49d4b61f8591e45e071de49e1dbb8cae4e74697ed6` | none |
 | `elixir/LICENSE` | this repository's `LICENSE` | | `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30` | none |
 
 `elixir/lib/verify_receipt.ex`, `elixir/lib/log_checkpoint.ex` and `elixir/lib/requisition_receipt_verifier/cli.ex`
@@ -690,8 +705,13 @@ and gave the same digests.
 
 ## Signed releases
 
-The commits and release tags of this repository are signed with the OpenPGP key of Ayla Croft, fingerprint
-`24FE 4F05 E3E8 EC26 1462  A0C7 82A6 7035 D628 7F15`. The public key is published independently at
-`https://github.com/HackTuah.gpg`, Ayla Croft's GitHub account. Check a release with `git verify-tag <tag>`, and
-check that the fingerprint git reports matches both the one above and the key at that address. A fingerprint read
-only from this file or this repository does not show who signed it.
+Up to 0.2.0, the commits and release tags of this repository were signed with the OpenPGP key of Ayla Croft,
+fingerprint `24FE 4F05 E3E8 EC26 1462  A0C7 82A6 7035 D628 7F15`. That public key is published independently at
+`https://github.com/HackTuah.gpg`, Ayla Croft's GitHub account.
+
+From 0.3.0, the release tags are signed with the OpenPGP release key of Sudo Apt Holdings LLC (Script Kitty OS &
+Labs), fingerprint `D768 0C0A 9809 7814 BEA0  D390 41CF 37DD AE6B 3873`. `RELEASE-SIGNERS` lists it with the status
+`release`, and `RELEASE-SIGNERS.asc` holds its public key. Check a release with `.github/release/verify-tag.sh
+<tag> <version>` (it checks the tag in a new, empty keyring) or with `git verify-tag <tag>`, and check that the
+fingerprint reported matches the one above and one you obtained another way. A fingerprint read only from this file
+or this repository does not show who signed it.

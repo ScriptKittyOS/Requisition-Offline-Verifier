@@ -4,7 +4,7 @@
 #
 # verify_receipt.exs — check a Trinity authority receipt's Ed25519 signature.
 #
-#   elixir verify_receipt.exs --receipt RECEIPT.json --registry REGISTRY.json [--at TIME]
+#   elixir verify_receipt.exs --receipt RECEIPT.json --registry REGISTRY.json [--allow-classical-only] [--at TIME]
 #       [--checkpoint NOTE --inclusion-proof PROOF.json --witness-policy POLICY
 #        [--held-size N --held-root ROOT | --held-state FILE [--write-held-state]]
 #        [--consistency-proof PROOF.json] [--key-transition RECORD.json [--held-to-transition-proof PROOF.json]]]
@@ -94,8 +94,104 @@ defmodule Ed25519Strict do
   def refusal(_signature, _public_key), do: {:error, :ed25519_non_canonical}
 
   def verify(signature, message, public_key) do
-    refusal(signature, public_key) == :ok and
-      :crypto.verify(:eddsa, :none, message, signature, [public_key, :ed25519]) == true
+    refusal(signature, public_key) == :ok and otp_verify(signature, message, public_key, :call)
+  end
+
+  # THE RUNTIME (added 2026-11-29). An Erlang/OTP whose OpenSSL runs in FIPS mode refuses EdDSA: the OTP call raises
+  # (measured: {:notsup, ...} on OTP 28 built for FIPS with OpenSSL 3.5.9's FIPS provider; the upstream report:
+  # https://github.com/erlang/otp/issues/12305). That is the runtime declining
+  # the algorithm, never a bad signature, so no function here answers false for it: available?/0 asks up front (FIPS
+  # mode enabled, or a verify of RFC 8032's test 1 that does not answer true), check/3 answers
+  # {:error, :ed25519_unavailable_in_runtime} and verify/3 raises Ed25519Strict.Unavailable. ANY error the OTP call
+  # raises, whatever its tuple or message, is read this way: the material it is handed already passed refusal/2 (a
+  # 64-byte signature, a 32-byte key, both points on the curve). The verifier then answers exit 2, verdict_code
+  # ed25519_unavailable_in_runtime: nothing was judged.
+  # The seam REQUISITION_VERIFIER_TEST_EDDSA_NOTSUP is for tests: SHAPE or SHAPE,after-probe plants the error the OTP
+  # call raises (every call, or every call but the probe's); SHAPE is fips-unsupported (also "1"), eddsa-fips, badarg,
+  # error, or any other text for an error of no known shape. It can only turn an answer into "not checked", never
+  # into a pass or a refusal of the receipt.
+  @probe_key :binary.decode_hex(
+               "D75A980182B10AB7D54BFED3C964073A0EE172F3DAA62325AF021A68F707511A"
+             )
+  @probe_signature :binary.decode_hex(
+                     "E5564300C360AC729086E2CC806E828A84877F1EB8E5D974D873E065224901555FB8821590A33BACC61E39701CF9B46BD25BF5F0595BBE24655141438E7A100B"
+                   )
+
+  def available? do
+    fips =
+      try do
+        :crypto.info_fips()
+      rescue
+        _ -> :not_supported
+      catch
+        _, _ -> :not_supported
+      end
+
+    fips != :enabled and probe()
+  end
+
+  defp probe do
+    otp_verify(@probe_signature, "", @probe_key, :probe)
+  rescue
+    Ed25519Strict.Unavailable -> false
+  end
+
+  @doc "`:ok`, `{:error, :signature_invalid}`, a refusal of refusal/2, or `{:error, :ed25519_unavailable_in_runtime}`."
+  def check(signature, message, public_key) do
+    case refusal(signature, public_key) do
+      :ok ->
+        if otp_verify(signature, message, public_key, :call),
+          do: :ok,
+          else: {:error, :signature_invalid}
+
+      refused ->
+        refused
+    end
+  rescue
+    Ed25519Strict.Unavailable -> {:error, :ed25519_unavailable_in_runtime}
+  end
+
+  defp otp_verify(signature, message, public_key, site) do
+    planted(System.get_env("REQUISITION_VERIFIER_TEST_EDDSA_NOTSUP"), site)
+    :crypto.verify(:eddsa, :none, message, signature, [public_key, :ed25519]) == true
+  rescue
+    error -> raise Ed25519Strict.Unavailable, "this runtime refuses Ed25519 (#{inspect(error)})"
+  catch
+    kind, reason ->
+      raise Ed25519Strict.Unavailable, "this runtime refuses Ed25519 (#{kind} #{inspect(reason)})"
+  end
+
+  defp planted(value, _site) when value in [nil, ""], do: :ok
+
+  defp planted(value, site) do
+    {shape, only_calls} =
+      case String.split(value, ",") do
+        [shape, "after-probe"] -> {shape, true}
+        _ -> {value, false}
+      end
+
+    if site == :call or not only_calls do
+      :erlang.error(
+        case shape do
+          s when s in ["1", "fips-unsupported"] ->
+            {:notsup, {~c"pkey.c", 235}, ~c"Unsupported algorithm in FIPS mode"}
+
+          "eddsa-fips" ->
+            {:notsup, {~c"pkey.c", 0}, ~c"EDDSA not supported in FIPS mode"}
+
+          "badarg" ->
+            {:badarg, {~c"pkey.c", 0}, ~c"EDDSA not supported in FIPS mode"}
+
+          "error" ->
+            {:error, {~c"pkey.c", 0}, ~c"EDDSA not supported in FIPS mode"}
+
+          other ->
+            {:crypto_error_of_no_known_shape, other}
+        end
+      )
+    end
+
+    :ok
   end
 
   defp decode(<<raw::little-256>>) do
@@ -160,6 +256,12 @@ defmodule Ed25519Strict do
   defp pow(base, exp), do: :binary.decode_unsigned(:crypto.mod_pow(mod(base), exp, @p))
 end
 
+# raised by Ed25519Strict when this runtime refuses Ed25519 (THE RUNTIME, above); defined after it, so that a reader that
+# compiles this region alone finds Ed25519Strict first
+defmodule Ed25519Strict.Unavailable do
+  defexception message: "this runtime refuses Ed25519"
+end
+
 # END ed25519-strict
 
 defmodule VerifyReceipt do
@@ -176,8 +278,23 @@ defmodule VerifyReceipt do
   # Every exit-1 and exit-5 message this file writes ends with a line `verdict_code: <code>`, a code
   # of class :trust or :signature in the issuing system's denial taxonomy (the rows of its code
   # table with those two classes), but for the log checkpoint's refusals, whose codes are their own
-  # (CHECKPOINTS.md). Exits 0, 2 and 6 print no such line. VERDICTS.md governs the exit
-  # codes above.
+  # (CHECKPOINTS.md). Exits 0 and 6 print no such line, and exit 2 none but the key file form's
+  # (key_algorithm_unknown). VERDICTS.md governs the exit codes above.
+  #
+  # ONE PUBLIC KEY, ONE STANDING (verify_receipt.py's header; VERDICTS.md): where the signed metadata
+  # names a key_id the receipt's must be that text (key_id_mismatch, exit 1), and every entry that holds
+  # the same public key is judged with the named one, the strictest deciding. THE REGISTRY IS ONE TRUST
+  # ROOT (default deny): once the named entry has passed its own checks (status, fingerprint, key, window),
+  # every other entry must pass its own form (an object, a text key_id, a public_key that is canonical
+  # base64 of its algorithm's length, its fingerprint, a valid_from that is an instant, a valid_to that is
+  # null or an instant), else the registry is refused as a whole (key_file_malformed, exit 5): no entry is
+  # dropped in silence. POST-QUANTUM BY POLICY AND A STRIPPED CO-SIGNATURE: a registry that holds an mldsa87
+  # entry expects an ML-DSA-87 signature this file does not check (pq_missing, exit 5, unless
+  # --allow-classical-only); a signed cosign.status "signed" with no co-signature beside the receipt (a
+  # member cosignature that is an object whose signature, key_id, signed_payload and receipt_hash are
+  # text; null, empty or another type is none) was stripped (cosignature_stripped, exit 5);
+  # no flag lifts the stripped refusal, and only --allow-classical-only lifts the expectation. THE KEY FILE FORM: every object entry names its algorithm exactly
+  # ed25519 or mldsa87, else the registry is not read (exit 2, key_algorithm_unknown).
   #
   # NO INPUT ENDS IN A STACK TRACE. A runtime that dies on an uncaught exception exits 1, which
   # VERDICTS.md reserves for "the receipt is bad", and writes no code line. So every named member of
@@ -192,11 +309,12 @@ defmodule VerifyReceipt do
   #
   # The largest input file that is read, in bytes: a larger file is refused (exit 2) before it is
   # parsed, and no more than this many bytes plus one are ever taken into memory. The deepest
-  # nesting of arrays and objects that is read. The longest integer that is read, in characters,
-  # its sign included (the issuing system's JSON reader refuses a longer one).
+  # nesting of arrays and objects that is read. The largest integer that is read, either sign: an
+  # integer outside +-(2^53-1) is not read (the canonical form's integer range, the one rule of every
+  # reader of these records; before this release the bound was 1024 characters).
   @max_input_bytes 1_048_576
   @max_depth 64
-  @max_integer_characters 1024
+  @max_integer 9_007_199_254_740_991
 
   @statuses ~w(example active retired compromised)
   # LogCheckpoint.flags/0's list (verify_receipt_checkpoint.exs), which a test compares with this one
@@ -211,17 +329,25 @@ defmodule VerifyReceipt do
   # read as its end, the members read as its start}: the end is the first of its list that is present, the start
   # likewise.
   @pass_line "A pass shows these bytes were signed under the key you supplied. It is not permission to act. Whether an action may run is decided by the issuing system when it runs."
-  @window_decision {"This decision allowed execution until ", ~w(exec_not_after not_after), ~w(decided_at)}
+  @window_decision {"This decision allowed execution until ", ~w(exec_not_after not_after),
+                    ~w(decided_at)}
   @window_statement {"This statement was valid until ", ~w(exp), ~w(nbf)}
   # the signed receipt_type of a statement record, the only kind whose exp is reported
   @window_statement_type "requisition.lab.statement.v0"
 
   def main(argv) do
     case parse(argv, %{}) do
-      {:ok, opts} -> run(opts)
-      {:error, message} -> fail(@exit_usage, message)
-      {:unknown, left} -> fail(@exit_usage, "usage: argument #{length(argv) - left} is not one this verifier takes")
-      {:no_registry} -> fail(@exit_no_trust, :no_registry)
+      {:ok, opts} ->
+        run(opts)
+
+      {:error, message} ->
+        fail(@exit_usage, message)
+
+      {:unknown, left} ->
+        fail(@exit_usage, "usage: argument #{length(argv) - left} is not one this verifier takes")
+
+      {:no_registry} ->
+        fail(@exit_no_trust, :no_registry)
     end
   end
 
@@ -234,7 +360,9 @@ defmodule VerifyReceipt do
     do: parse(rest, Map.put(opts, flag, value))
 
   # the log checkpoint's flags (CHECKPOINTS.md): each takes a value, but --write-held-state
-  defp parse(["--write-held-state" | rest], opts), do: parse(rest, Map.put(opts, "--write-held-state", true))
+  defp parse([flag | rest], opts)
+       when flag in ["--write-held-state", "--allow-classical-only"],
+       do: parse(rest, Map.put(opts, flag, true))
 
   defp parse([flag], _opts) when flag in @checkpoint_flags,
     do: {:error, "usage: #{flag} requires a value"}
@@ -266,6 +394,9 @@ defmodule VerifyReceipt do
   end
 
   defp run(opts) do
+    # THE RUNTIME (Ed25519Strict): asked before any input is read
+    if not Ed25519Strict.available?(), do: fail(@exit_usage, unavailable_text())
+
     with {:ok, receipt} <- read_json(opts["--receipt"]),
          {:ok, registry} <- read_json(opts["--registry"]) do
       # the log checkpoint's inputs (CHECKPOINTS.md), read now; judged only once the receipt verified
@@ -281,7 +412,7 @@ defmodule VerifyReceipt do
           end
         end
 
-      verify(receipt, registry, checkpoint, opts["--at"])
+      verify(receipt, registry, checkpoint, opts)
     else
       {:error, message} -> fail(@exit_usage, message)
     end
@@ -293,13 +424,20 @@ defmodule VerifyReceipt do
 
   defp read_text(path) do
     case read_bounded(path) do
-      {:ok, raw} -> {:ok, raw}
-      {:error, :larger_than_the_bound} -> {:error, "cannot read input: #{path} is larger than #{@max_input_bytes} bytes"}
-      {:error, reason} -> {:error, "cannot read #{path}: #{:file.format_error(reason)}"}
+      {:ok, raw} ->
+        {:ok, raw}
+
+      {:error, :larger_than_the_bound} ->
+        {:error, "cannot read input: #{path} is larger than #{@max_input_bytes} bytes"}
+
+      {:error, reason} ->
+        {:error, "cannot read #{path}: #{:file.format_error(reason)}"}
     end
   end
 
-  defp verify(receipt, registry, checkpoint, at) when is_map(receipt) do
+  defp verify(receipt, registry, checkpoint, opts) when is_map(receipt) do
+    at = opts["--at"]
+
     payload = member(receipt, "signed_payload")
     signature = member(receipt, "signature")
     key_id = member(receipt, "key_id")
@@ -309,31 +447,254 @@ defmodule VerifyReceipt do
     end
 
     note_ignored_key(receipt)
+    check_key_file_form(registry)
 
     # ORDER IS VERDICTS.md's. Every trust question (exit 5) but the signing window precedes every
     # accusation (exit 1), because an accusation requires standing. The compromised verdict (6)
     # and the signing-window check come after the signature check, so only a receipt whose
     # signature verified reaches them.
     entry = trusted_entry(registry, key_id)
-    # the entry's window BEFORE the receipt's instant (VERDICTS.md step 2's order; the Python
-    # verifier's and the issuing system's)
-    {valid_from, valid_to} = window(entry, key_id)
+
+    # the entry's window BEFORE the receipt's instant (VERDICTS.md step 2's order; the Python verifier's and
+    # the issuing system's), and before the other entries: the named entry's own checks come first
+    own_window = window(entry, key_id)
+
+    # THE REGISTRY IS ONE TRUST ROOT: every other entry passes its own form, or the registry is not used
+    check_registry_form(registry, entry)
+    # ONE PUBLIC KEY, ONE STANDING: the entries that hold this one's public key, judged with it
+    group = same_key(registry, entry)
+    Enum.each(tl(group), &check_status(&1, shared(&1, key_id)))
+
+    # narrowed by the other entries of its public key: the latest valid_from and the earliest valid_to
+    {valid_from, valid_to} =
+      Enum.reduce(tl(group), own_window, fn other, {from, to} ->
+        {other_from, other_to} = window(other, shared(other, key_id))
+
+        {max(from, other_from),
+         if(is_nil(to) or (not is_nil(other_to) and other_to < to), do: other_to, else: to)}
+      end)
+
     signed = signed_object(payload)
     occurred = occurred_at(signed)
+    metadata = signed_metadata(signed)
 
     check_hash(receipt, payload)
     check_siblings(receipt, signed)
+    check_key_id(metadata, key_id)
     raw_key = check_signature(payload, signature, entry)
     _ = raw_key
 
-    if member(entry, "status") == "compromised", do: compromised(key_id, entry)
+    case Enum.find(group, &(member(&1, "status") == "compromised")) do
+      nil -> :ok
+      found -> compromised(key_id, found)
+    end
 
     check_window(occurred, valid_from, valid_to, key_id, entry, signed)
+
+    check_stripped(receipt, metadata)
+    if not Map.has_key?(opts, "--allow-classical-only"), do: check_pq_expected(registry)
 
     verified(key_id, entry, signed, log_checkpoint(receipt, checkpoint, key_id), at)
   end
 
-  defp verify(_receipt, _registry, _checkpoint, _at), do: fail(@exit_usage, "the receipt must be a JSON object")
+  defp verify(_receipt, _registry, _checkpoint, _opts),
+    do: fail(@exit_usage, "the receipt must be a JSON object")
+
+  # THE KEY FILE FORM (the header): every object in the registry's entries names its algorithm exactly ed25519 or
+  # mldsa87, else the registry is not read (a usage error naming the form of the input read)
+  defp check_key_file_form(registry) do
+    entries =
+      case member(registry, "entries") do
+        list when is_list(list) -> list
+        _absent_null_or_other -> []
+      end
+
+    entries
+    |> Enum.with_index()
+    |> Enum.each(fn {item, index} ->
+      if is_map(item) and member(item, "algorithm") not in ["ed25519", "mldsa87"] do
+        fail(@exit_usage, """
+        usage: the registry is not read: its entry #{index} names algorithm #{String.slice(inspect(member(item, "algorithm")), 0, 64)}; a registry names ed25519 or mldsa87 only, and an entry without one is not read
+
+        verdict_code: key_algorithm_unknown
+        """)
+      end
+    end)
+  end
+
+  # THE REGISTRY IS ONE TRUST ROOT (the header): every entry but the named one passes its own form, else the registry
+  # is refused as a whole, whichever entry the receipt names
+  defp check_registry_form(registry, entry) do
+    entries =
+      case member(registry, "entries") do
+        list when is_list(list) -> list
+        _absent_null_or_other -> []
+      end
+
+    entries
+    |> Enum.with_index()
+    |> Enum.each(fn {other, index} ->
+      fault = if other === entry, do: nil, else: entry_form_fault(other)
+
+      if fault do
+        fail(@exit_no_trust, """
+        TRUST NOT ESTABLISHED — entry #{index} of the registry (key_id #{shown_id(other)}) #{fault}.
+
+        The registry is one trust root: an entry this verifier cannot read is never dropped, because a
+        compromised entry written in such a form would leave its key's standing in silence. The registry
+        is refused as a whole, whichever entry the receipt names.
+
+        verdict_code: key_file_malformed
+        """)
+      end
+    end)
+  end
+
+  @key_bytes %{"ed25519" => 32, "mldsa87" => 2592}
+
+  # nil when a registry entry passes its own form, else what fails, in words (verify_receipt.py's entry_form_fault)
+  defp entry_form_fault(item) when is_map(item) do
+    raw =
+      case decode64(member(item, "public_key")) do
+        {:ok, raw} -> raw
+        :error -> nil
+      end
+
+    valid_to = member(item, "valid_to")
+
+    cond do
+      not is_binary(member(item, "key_id")) ->
+        "has no key_id that is text"
+
+      is_nil(raw) or byte_size(raw) != Map.get(@key_bytes, member(item, "algorithm"), -1) ->
+        "has no public_key that is canonical base64 of its algorithm's length"
+
+      member(item, "public_key_fingerprint") !=
+          Base.encode16(:crypto.hash(:sha256, raw), case: :lower) ->
+        "does not hash to its own public_key_fingerprint"
+
+      is_nil(timestamp(member(item, "valid_from"))) ->
+        "has no usable valid_from"
+
+      valid_to not in [nil, :null] and is_nil(timestamp(valid_to)) ->
+        "has an unreadable valid_to"
+
+      true ->
+        nil
+    end
+  end
+
+  defp entry_form_fault(_not_an_object), do: "is not an object"
+
+  defp shown_id(item) do
+    case member(item, "key_id") do
+      key_id when is_binary(key_id) -> String.slice(inspect(key_id), 0, 128)
+      _absent_or_other -> "none that is text"
+    end
+  end
+
+  # ONE PUBLIC KEY, ONE STANDING (the header): the entry, then every other entry of the registry that holds its public
+  # key (each passed its own form: check_registry_form)
+  defp same_key(registry, entry) do
+    {:ok, raw} = decode64(member(entry, "public_key"))
+
+    others =
+      case member(registry, "entries") do
+        list when is_list(list) ->
+          Enum.filter(list, fn other ->
+            is_map(other) and other !== entry and
+              decode64(member(other, "public_key")) == {:ok, raw}
+          end)
+
+        _absent_null_or_other ->
+          []
+      end
+
+    [entry | others]
+  end
+
+  # how a refusal names an entry that holds the receipt's public key under another key_id
+  defp shared(other, key_id),
+    do:
+      "#{String.slice(inspect(member(other, "key_id")), 0, 128)} (which holds the public key of key_id #{inspect(key_id)}; a key's standing is its public key's, the strictest of its entries)"
+
+  defp signed_metadata(signed) do
+    case member(signed, "metadata") do
+      metadata when is_map(metadata) ->
+        metadata
+
+      _absent_or_other ->
+        fail(@exit_no_trust, """
+        TRUST NOT ESTABLISHED — the signed bytes carry no metadata object.
+
+        Every record of these verifiers signs its metadata as an object; bytes that do not are not a record
+        this verifier can judge.
+
+        verdict_code: signed_metadata_missing
+        """)
+    end
+  end
+
+  # where the signed metadata names a key_id, the receipt's is that text (ONE PUBLIC KEY, ONE STANDING)
+  defp check_key_id(metadata, key_id) do
+    if Map.has_key?(metadata, "key_id") and Map.get(metadata, "key_id") !== key_id do
+      fail(@exit_invalid, """
+      SIGNATURE INVALID — the receipt is presented under key_id #{inspect(key_id)}, but the SIGNED bytes name key_id #{String.slice(inspect(Map.get(metadata, "key_id")), 0, 128)}.
+
+      The key_id beside the signed bytes chooses the entry that judges the receipt; the signed one is the
+      receipt's own, and a receipt presented under another is a claim no signature stands behind.
+
+      verdict_code: key_id_mismatch
+      """)
+    end
+  end
+
+  defp check_stripped(receipt, metadata) do
+    cosign = Map.get(metadata, "cosign")
+
+    if is_map(cosign) and member(cosign, "status") == "signed" and
+         not carries_cosignature?(receipt) do
+      fail(@exit_no_trust, """
+      TRUST NOT ESTABLISHED — the signed metadata.cosign.status is "signed", and the receipt carries no
+      co-signature (a member cosignature that is an object whose signature, key_id, signed_payload and
+      receipt_hash are text): it was stripped. The receipt says it carries a post-quantum signature it does
+      not carry.
+
+      verdict_code: cosignature_stripped
+      """)
+    end
+  end
+
+  # a co-signature beside the receipt: a member cosignature that is an object whose signature, key_id, signed_payload and
+  # receipt_hash are text; any other value (null, empty, another type) is none
+  defp carries_cosignature?(receipt) do
+    cosignature = member(receipt, "cosignature")
+
+    is_map(cosignature) and
+      Enum.all?(
+        ["signature", "key_id", "signed_payload", "receipt_hash"],
+        &is_binary(member(cosignature, &1))
+      )
+  end
+
+  defp check_pq_expected(registry) do
+    entries =
+      case member(registry, "entries") do
+        list when is_list(list) -> list
+        _absent_null_or_other -> []
+      end
+
+    if Enum.any?(entries, &(is_map(&1) and member(&1, "algorithm") == "mldsa87")) do
+      fail(@exit_no_trust, """
+      TRUST NOT ESTABLISHED — the registry pins an ML-DSA-87 key, so a post-quantum signature over the receipt
+      is expected, and this verifier checks no ML-DSA-87 signature (verify_offline.py does).
+
+      --allow-classical-only accepts the Ed25519 signature alone under this registry.
+
+      verdict_code: pq_missing
+      """)
+    end
+  end
 
   defp log_checkpoint(_receipt, nil, _key_id), do: []
 
@@ -342,17 +703,9 @@ defmodule VerifyReceipt do
       {:ok, lines, note} ->
         held = checkpoint.held
 
-        if checkpoint.write and (held == nil or note.size > elem(held, 0)) do
-          case File.write(checkpoint.state, LogCheckpoint.state_text(note)) do
-            :ok ->
-              lines ++ ["log checkpoint: the held-state file now holds size #{note.size}"]
-
-            {:error, reason} ->
-              fail(@exit_usage, "cannot write the held-state file #{checkpoint.state}: #{:file.format_error(reason)}")
-          end
-        else
-          lines
-        end
+        if checkpoint.write and (held == nil or note.size > elem(held, 0)),
+          do: lines ++ [write_held_state(checkpoint.state, note)],
+          else: lines
 
       {:usage, message} ->
         fail(@exit_usage, "usage: " <> message)
@@ -368,12 +721,116 @@ defmodule VerifyReceipt do
     end
   end
 
+  # THE HELD-STATE FILE (CHECKPOINTS.md), written only after every check held, by the run that was given
+  # --write-held-state (a tool that runs this verifier inside its own check gives it --held-state alone and writes
+  # after its own verdict). Its memory of the log never goes backwards, whatever other runs do at the same time:
+  #
+  #   * the lock file `<file>.lock`, created exclusively, is held from a second read of the file to its replacement.
+  #     A lock file that exists is not waited for: usage (exit 2), and nothing is written;
+  #   * under the lock the file is read again, and replaced only when it is now absent or names this checkpoint's log
+  #     at a smaller size. Otherwise another run moved it while this one checked: it is left as it is, the line says
+  #     so, and the verdict stands;
+  #   * it is replaced whole: the text is written to `.<file>.<os pid>.tmp` beside it, synced, and renamed over it,
+  #     so a reader finds the old text or the new, never a part.
+  #
+  # A test hook, a function of the file's path called before the lock is taken, stands for another run moving the
+  # file between this run's first read and its write. It is set only by code running in this runtime
+  # (`:persistent_term`); no argument, file or environment variable of this verifier sets it.
+  defp write_held_state(path, note) do
+    case :persistent_term.get({__MODULE__, :before_held_state_write}, nil) do
+      nil -> :ok
+      hook -> hook.(path)
+    end
+
+    lock = path <> ".lock"
+
+    case File.open(lock, [:write, :exclusive]) do
+      {:ok, file} ->
+        :ok = File.close(file)
+
+        result =
+          try do
+            advance_held_state(path, note)
+          after
+            # a lock file that cannot be removed is reported by the next run that meets it
+            _ = File.rm(lock)
+          end
+
+        case result do
+          :written ->
+            "log checkpoint: the held-state file now holds size #{note.size}"
+
+          :changed ->
+            "log checkpoint: the held-state file changed during this run; not written"
+
+          {:error, reason} ->
+            fail(
+              @exit_usage,
+              "cannot write the held-state file #{path}: #{:file.format_error(reason)}"
+            )
+        end
+
+      {:error, :eexist} ->
+        fail(
+          @exit_usage,
+          "cannot write the held-state file: #{lock} exists (another run, or a stale lock to remove)"
+        )
+
+      {:error, reason} ->
+        fail(
+          @exit_usage,
+          "cannot write the held-state file #{path}: #{lock}: #{:file.format_error(reason)}"
+        )
+    end
+  end
+
+  # under the lock: the file read again, and replaced only when it is absent or names this log at a smaller size
+  defp advance_held_state(path, note) do
+    case read_json_or_absent(path) do
+      {:absent} ->
+        replace_file(path, LogCheckpoint.state_text(note))
+
+      {:ok, %{"origin" => origin, "size" => size}}
+      when origin == note.origin and is_integer(size) and size < note.size ->
+        replace_file(path, LogCheckpoint.state_text(note))
+
+      _moved_another_log_or_unreadable ->
+        :changed
+    end
+  end
+
+  defp replace_file(path, text) do
+    tmp = Path.join(Path.dirname(path), ".#{Path.basename(path)}.#{System.pid()}.tmp")
+
+    case :file.open(tmp, [:write, :binary, :exclusive, :raw]) do
+      {:ok, fd} ->
+        written =
+          with :ok <- :file.write(fd, text),
+               :ok <- :file.sync(fd),
+               do: :file.close(fd)
+
+        result = with :ok <- written, :ok <- :file.rename(tmp, path), do: :written
+
+        if result != :written do
+          _ = :file.close(fd)
+          _ = File.rm(tmp)
+        end
+
+        result
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
   # The receipt may carry a public_key. It is NEVER used. A verifier that reads the key out of the
   # thing it is checking establishes nothing — it is the symmetric scheme wearing asymmetric
   # clothes.
   defp note_ignored_key(receipt) do
     if is_binary(member(receipt, "public_key")) do
-      IO.puts("note: the receipt carries a public_key; it is ignored. Trust comes from --registry.")
+      IO.puts(
+        "note: the receipt carries a public_key; it is ignored. Trust comes from --registry."
+      )
     end
   end
 
@@ -442,7 +899,8 @@ defmodule VerifyReceipt do
         verdict_code: key_is_example
         """)
 
-      is_binary(status) and status in @statuses ->
+      is_binary(status) and status in @statuses and
+          not (status == "retired" and member(entry, "valid_to") in [nil, :null]) ->
         :ok
 
       true ->
@@ -451,7 +909,8 @@ defmodule VerifyReceipt do
 
         The registry defines exactly four: example, active, retired, compromised. A status outside
         that set, or absent, is standing this verifier cannot interpret. It refuses rather than
-        treating the unrecognised as the benign.
+        treating the unrecognised as the benign. A retired key with no valid_to has no end to its
+        window, and is no standing either.
 
         verdict_code: key_status_not_active
         """)
@@ -646,9 +1105,15 @@ defmodule VerifyReceipt do
   defp check_siblings(receipt, signed) when is_map(signed) do
     Enum.each(receipt, fn {key, value} ->
       cond do
-        key in @envelope or key in @ignored -> :ok
-        not Map.has_key?(signed, key) -> :ok
-        tagged(value) == tagged(member(signed, key)) -> :ok
+        key in @envelope or key in @ignored ->
+          :ok
+
+        not Map.has_key?(signed, key) ->
+          :ok
+
+        tagged(value) == tagged(member(signed, key)) ->
+          :ok
+
         true ->
           fail(@exit_invalid, """
           SIGNATURE INVALID — the receipt displays #{inspect(key)} as #{inspect(value)}, but the
@@ -704,11 +1169,27 @@ defmodule VerifyReceipt do
       )
     end
   rescue
+    Ed25519Strict.Unavailable -> fail(@exit_usage, unavailable_text())
     ErlangError -> malformed_signature()
   end
 
+  @doc "The answer when this runtime refuses Ed25519 (Ed25519Strict, THE RUNTIME): exit 2, nothing was judged."
+  def unavailable_text do
+    """
+    NOT CHECKED — this runtime refuses Ed25519 (an Erlang/OTP whose OpenSSL runs in FIPS mode refuses EdDSA signing and
+    verification). Nothing was judged; this says nothing about the receipt. Check it with verify_receipt.py beside this file
+    (Python standard library only, which this does not affect), or with this file on an Erlang/OTP that is not in
+    FIPS mode.
+
+    verdict_code: ed25519_unavailable_in_runtime\
+    """
+  end
+
   defp malformed_signature do
-    fail(@exit_invalid, "SIGNATURE INVALID — malformed signature or key material.\n\nverdict_code: signature_malformed")
+    fail(
+      @exit_invalid,
+      "SIGNATURE INVALID — malformed signature or key material.\n\nverdict_code: signature_malformed"
+    )
   end
 
   # Half-open: valid_from <= occurred_at < valid_to. VERDICTS.md records why the published
@@ -733,7 +1214,19 @@ defmodule VerifyReceipt do
     end
   end
 
-  defp decode64(value) when is_binary(value), do: Base.decode64(value)
+  # CANONICAL BASE64, the one reader of every base64 field here (the signature, the registry's public_key) and the
+  # rule of the log checkpoint's fields (LogCheckpoint's b64): standard alphabet, padded, and the text must be the
+  # standard encoding of the bytes it decodes to. `Base.decode64/1` alone also reads a last character whose unused low
+  # bits are set ("Zh==" reads as "Zg==" does), so one signature would have up to sixteen spellings and the readers
+  # that refuse them would disagree with this one. A text that is not canonical has no bytes: the refusal is the one
+  # its field has for text that is not base64.
+  defp decode64(value) when is_binary(value) do
+    case Base.decode64(value) do
+      {:ok, raw} -> if Base.encode64(raw) == value, do: {:ok, raw}, else: :error
+      :error -> :error
+    end
+  end
+
   defp decode64(_value), do: :error
 
   defp verified(key_id, entry, signed, checkpoint_lines, at) do
@@ -803,25 +1296,38 @@ defmodule VerifyReceipt do
         ]
 
       true ->
-        ["#{sentence}#{metadata[end_name]}." | compared(metadata, start_name, metadata[end_name], at)]
+        [
+          "#{sentence}#{metadata[end_name]}."
+          | compared(metadata, start_name, metadata[end_name], at)
+        ]
     end
   end
 
   defp compared(_metadata, _start_name, _finish, nil), do: ["No time was compared."]
 
   defp compared(_metadata, nil, finish, at) when at < finish,
-    do: ["At #{at} the window was open (until #{finish}; the record signs no start, so none was compared)."]
+    do: [
+      "At #{at} the window was open (until #{finish}; the record signs no start, so none was compared)."
+    ]
 
-  defp compared(_metadata, nil, finish, at), do: ["At #{at} the window was closed (it ended at #{finish})."]
+  defp compared(_metadata, nil, finish, at),
+    do: ["At #{at} the window was closed (it ended at #{finish})."]
 
   defp compared(metadata, start_name, finish, at) do
     start = metadata[start_name]
 
     cond do
-      is_nil(timestamp(start)) -> ["No time was compared: the signed #{start_name} is not a readable instant."]
-      at < start -> ["At #{at} the window was closed (it opened at #{start})."]
-      at >= finish -> ["At #{at} the window was closed (it ended at #{finish})."]
-      true -> ["At #{at} the window was open (from #{start}, until #{finish})."]
+      is_nil(timestamp(start)) ->
+        ["No time was compared: the signed #{start_name} is not a readable instant."]
+
+      at < start ->
+        ["At #{at} the window was closed (it opened at #{start})."]
+
+      at >= finish ->
+        ["At #{at} the window was closed (it ended at #{finish})."]
+
+      true ->
+        ["At #{at} the window was open (from #{start}, until #{finish})."]
     end
   end
 
@@ -900,7 +1406,7 @@ defmodule VerifyReceipt do
   # verify_receipt.py and the issuing system are: an object that repeats a member name is refused,
   # at every depth, the names compared after their escapes are decoded (one JSON reader keeps the
   # first occurrence and another the last, so a repeated name is two documents in one), and so is
-  # nesting deeper than @max_depth and an integer of more than @max_integer_characters characters.
+  # nesting deeper than @max_depth and an integer outside +-(2^53-1).
   # A negative zero written with an exponent and no fraction (`-0e5`) is refused: `:json` drops
   # its sign (0.0) where verify_receipt.py's reader keeps it (-0.0).
   # What `:json` itself refuses (NaN, Infinity, a number beyond a double, an unpaired surrogate,
@@ -926,8 +1432,14 @@ defmodule VerifyReceipt do
             {map, old}
           end,
           integer: fn text ->
-            if byte_size(text) > @max_integer_characters, do: throw(:integer_too_long)
-            :erlang.binary_to_integer(text)
+            # 2^53-1 has 16 digits: a longer text is outside the range, and is never converted
+            digits =
+              if String.starts_with?(text, "-"), do: byte_size(text) - 1, else: byte_size(text)
+
+            if digits > 16, do: throw(:integer_too_long)
+            value = :erlang.binary_to_integer(text)
+            if abs(value) > @max_integer, do: throw(:integer_too_long)
+            value
           end
         }
 
@@ -939,9 +1451,11 @@ defmodule VerifyReceipt do
         rescue
           _error -> {:error, "not valid JSON"}
         catch
-          :repeated_member_name -> {:error, "an object repeats a member name"}
+          :repeated_member_name ->
+            {:error, "an object repeats a member name"}
+
           :integer_too_long ->
-            {:error, "an integer of more than #{@max_integer_characters} characters"}
+            {:error, "an integer outside +-(2^53-1)"}
         end
     end
   end
@@ -950,9 +1464,16 @@ defmodule VerifyReceipt do
   # counted wrongly here; it is then refused by the decoder all the same.
   defp too_deep?(<<>>, _depth), do: false
   defp too_deep?(<<?", rest::binary>>, depth), do: rest |> skip_string() |> too_deep?(depth)
-  defp too_deep?(<<char, _rest::binary>>, depth) when char in [?[, ?{] and depth >= @max_depth, do: true
-  defp too_deep?(<<char, rest::binary>>, depth) when char in [?[, ?{], do: too_deep?(rest, depth + 1)
-  defp too_deep?(<<char, rest::binary>>, depth) when char in [?], ?}], do: too_deep?(rest, depth - 1)
+
+  defp too_deep?(<<char, _rest::binary>>, depth) when char in [?[, ?{] and depth >= @max_depth,
+    do: true
+
+  defp too_deep?(<<char, rest::binary>>, depth) when char in [?[, ?{],
+    do: too_deep?(rest, depth + 1)
+
+  defp too_deep?(<<char, rest::binary>>, depth) when char in [?], ?}],
+    do: too_deep?(rest, depth - 1)
+
   defp too_deep?(<<_char, rest::binary>>, depth), do: too_deep?(rest, depth)
 
   defp skip_string(<<>>), do: <<>>
@@ -1024,6 +1545,11 @@ end
 try do
   VerifyReceipt.main(System.argv())
 rescue
+  # THE RUNTIME (Ed25519Strict): a check after the receipt's own (a log checkpoint's signatures) that the runtime refuses
+  Ed25519Strict.Unavailable ->
+    IO.puts(:stderr, VerifyReceipt.unavailable_text())
+    System.halt(2)
+
   error ->
     IO.puts(
       :stderr,

@@ -10,7 +10,7 @@
 defmodule RequisitionReceiptVerifier.MixProject do
   use Mix.Project
 
-  @version "0.1.0"
+  @version "0.3.0"
 
   def project do
     [
@@ -40,7 +40,7 @@ defmodule RequisitionReceiptVerifier.MixProject do
         "Requisition-Benchmark" => "https://github.com/ScriptKittyOS/Requisition-Benchmark",
         "HolyTrinity-Benchmark" => "https://github.com/ScriptKittyOS/HolyTrinity-Benchmark"
       },
-      files: ~w(lib mix.exs README.md SOURCES.md LICENSE NOTICE VERDICTS.md CHECKPOINTS.md)
+      files: ~w(lib mix.exs README.md SOURCES.md LICENSE NOTICE VERDICTS.md CHECKPOINTS.md CHANGELOG.md)
     ]
   end
 end

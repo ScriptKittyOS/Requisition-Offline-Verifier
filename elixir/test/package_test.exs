@@ -9,8 +9,8 @@ defmodule RequisitionReceiptVerifier.PackageTest do
   # the two scripts after the changes for the next release (PROVENANCE.md, "Changes to the verifier for the next
   # release"), which follow those of 2026-11-19
   @sources %{
-    "sources/verify_receipt.exs" => "145e062865809dc88ab616629022e0579dbc32d04efc93c8700707dcf72d4800",
-    "sources/verify_receipt_checkpoint.exs" => "c575f8875d67eba418b4853db2f7cbd67a0dc79d1eda60f9920f7746e578e9b4"
+    "sources/verify_receipt.exs" => "1aefec4760023199370750d381b84600de981117005eb6635b66e5010a0b9385",
+    "sources/verify_receipt_checkpoint.exs" => "6171eb69134c04e903eac3b35b91cb95140b088caf7e542881a19408c75ef7c1"
   }
   @apache "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
   @spdx "# SPDX-License-Identifier: Apache-2.0"
@@ -35,7 +35,15 @@ defmodule RequisitionReceiptVerifier.PackageTest do
           do: name
     assert outside == []
     assert Enum.sort(Enum.map(modules, &inspect/1)) ==
-             Enum.sort(Map.values(@mapping) ++ ["RequisitionReceiptVerifier.CLI", "Mix.Tasks.RequisitionReceiptVerifier.Verify"])
+             Enum.sort(
+               Map.values(@mapping) ++
+                 [
+                   "RequisitionReceiptVerifier.CLI",
+                   "Mix.Tasks.RequisitionReceiptVerifier.Verify",
+                   # the exception Ed25519Strict raises when the runtime refuses Ed25519 (THE RUNTIME)
+                   "RequisitionReceiptVerifier.Ed25519Strict.Unavailable"
+                 ]
+             )
   end
 
   test "the derivation renames exactly the scripts' three modules, and README.md and SOURCES.md state the mapping" do
@@ -73,7 +81,7 @@ defmodule RequisitionReceiptVerifier.PackageTest do
     config = Mix.Project.config()
     assert config[:deps] == []
     assert config[:package][:licenses] == ["Apache-2.0"]
-    assert config[:package][:files] == ~w(lib mix.exs README.md SOURCES.md LICENSE NOTICE VERDICTS.md CHECKPOINTS.md)
+    assert config[:package][:files] == ~w(lib mix.exs README.md SOURCES.md LICENSE NOTICE VERDICTS.md CHECKPOINTS.md CHANGELOG.md)
     assert config[:escript][:main_module] == RequisitionReceiptVerifier.CLI
   end
 end

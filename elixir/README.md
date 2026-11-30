@@ -6,15 +6,22 @@ Verifier and Requisition-Benchmark run `verify_receipt.py`. It checks
 a Requisition authority receipt offline: the Ed25519 signature under a key registry the relying party supplies, the
 key's status and signing window, and, when asked, the receipt's inclusion under a witnessed log checkpoint of
 Requisition's evaluation environment (`CHECKPOINTS.md`). The exit codes and every verdict are defined in `VERDICTS.md`.
+It reads no signer: a receipt and its registry have no signer member, so it gives no KMS pass and no lab pass (the lab
+record verifiers read a lab record's signer).
 
 It needs Elixir and OTP (it uses OTP's `:json` module) and nothing else: no other package, no network. It was
 tested with Elixir 1.18.4 and 1.19.2 on OTP 28.1.1, and Elixir 1.20.4 on OTP 29.1; other versions were not tested.
+An Erlang/OTP whose OpenSSL runs in FIPS mode refuses Ed25519 (measured on OTP 28 built for FIPS with OpenSSL
+3.5.9's FIPS provider): the command then answers exit 2, `verdict_code: ed25519_unavailable_in_runtime`, and judges
+nothing, and `RequisitionReceiptVerifier.Ed25519Strict.check/3` answers `{:error, :ed25519_unavailable_in_runtime}`. Use the kit's
+`verifier/verify_receipt.py` (Python standard library only), which is not affected, there. The upstream report:
+https://github.com/erlang/otp/issues/12305.
 
 ## Use
 
 ```elixir
 # mix.exs
-{:requisition_receipt_verifier, "== 0.1.0", runtime: false}
+{:requisition_receipt_verifier, "== 0.3.0", runtime: false}
 ```
 
 ```sh

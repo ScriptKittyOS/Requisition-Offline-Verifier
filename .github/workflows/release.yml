@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Sudo Apt Holdings LLC (Script Kitty OS & Labs)
+#
+# Release of the offline verifier kit and its Hex package requisition_receipt_verifier, started by pushing a signed
+# tag v<version>. SECURITY.md ("Verify this release") says how to check what it publishes.
+#
+# Job "build" holds no secret and may only read the repository. It checks the tag (annotated, signed by a key in
+# RELEASE-SIGNERS, on the commit checked out), checks every file against SHA256SUMS, runs the kit's checks and the
+# Elixir package's suite, builds the Hex package and the verify_receipt program from `git archive` of the tag in a
+# container image pinned by digest with no network, and fails unless both files have the reviewed SHA-256 committed in
+# RELEASE-SHA256SUMS and that list carries a valid ML-DSA-87 signature by a release key in RELEASE-KEYS.json. It also
+# writes the kit archive and checks its contents against SHA256SUMS.
+# Job "publish" runs only after a required reviewer approves it in the GitHub environment "release". Only this job can
+# obtain an OIDC token, read the Hex key or write anything. It first checks the release keys against values held
+# outside the repository: the variables RELEASE_OPENPGP_FPRS (the accepted OpenPGP fingerprints) and
+# RELEASE_MLDSA87_KEY_SHA256 (the SHA-256 of the ML-DSA-87 release key) of the environment "release", set by the owner
+# once and read only by a job that uses that environment. The tag must be signed by one of those OpenPGP keys and
+# RELEASE-SIGNERS must list exactly them; the digest list must be signed by that ML-DSA-87 key and RELEASE-KEYS.json
+# must list exactly it; any difference fails the job before anything is written. Then it attests the files (SLSA build
+# provenance, Sigstore), uploads the reviewed Hex package file itself to hex.pm and checks the checksum hex.pm answers,
+# and creates the GitHub release with every file, its notes naming the two variables' values.
+#
+# HEX_API_KEY must be a secret of the environment "release" (Settings, Environments, release), never a repository
+# secret: an environment secret is given only to a job that uses the environment, after the reviewer approved it; a
+# repository secret is readable by a workflow on any branch.
+#
+# The trust root is those two variables together with the reviewer. RELEASE-SIGNERS(.asc) and RELEASE-KEYS.json at the
+# tag are checked against the variables, never trusted alone. The workflow that runs is the one at the tag, so a tag
+# whose workflow leaves the check out would not be stopped by it: the reviewer approves only a run of the reviewed
+# workflow, on the tag and commit the build job's summary names, and refuses one whose release keys changed unless the
+# owner changed the variables for that release.
+#
+# Every action is pinned by the full commit of its release tag, read from the action's own repository:
+#   actions/checkout v7.0.1, actions/upload-artifact v7.0.2, actions/download-artifact v8.0.2, actions/attest v4.2.2.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the tag
+        env:
+          TAG: ${{ github.ref_name }}
+          EXPECT_COMMIT: ${{ github.sha }}
+        run: |
+          # the checkout may hold the tag as a plain reference; fetch the tag object itself
+          git fetch --no-tags --force origin "+refs/tags/$TAG:refs/tags/$TAG"
+          version=$(sed -n 's/^  @version "\(.*\)"$/\1/p' elixir/mix.exs)
+          .github/release/verify-tag.sh "$TAG" "$version" "$EXPECT_COMMIT"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Check every file against SHA256SUMS
+        run: sha256sum --strict --quiet --check SHA256SUMS
+
+      - name: Check the signature on the reviewed digests
+        run: |
+          python3 -I verifier/verify_release_sums.py --sums RELEASE-SHA256SUMS \
+            --signature RELEASE-SHA256SUMS.mldsa87.json --keys RELEASE-KEYS.json --mldsa verifier/vendor/mldsa.py
+
+      - name: The kit's checks
+        run: |
+          sh verify.sh
+          sh pass-test.sh
+          sh tamper-test.sh
+          sh checkpoint-test.sh
+          sh conformance/run.sh "$RUNNER_TEMP/conformance"
+          python3 -B -I tools/check-licence.py
+          python3 -B -I tools/check-stands-alone.py
+
+      - name: Install Hex 2.5.3 (signature checked by Mix)
+        run: .github/release/install-hex.sh "$RUNNER_TEMP/mix-home"
+
+      - name: The Elixir package's suite (no network)
+        run: .github/release/test-in-container.sh "$RUNNER_TEMP/mix-home" "$RUNNER_TEMP/mix-build"
+
+      - name: Build (no network)
+        run: .github/release/build.sh "$GITHUB_SHA" "$RUNNER_TEMP/dist" "$RUNNER_TEMP/mix-home"
+
+      - name: Compare with the reviewed digests
+        run: .github/release/check-sums.sh RELEASE-SHA256SUMS "$RUNNER_TEMP/dist"
+
+      - name: Kit archive and software bills of materials
+        run: |
+          mkdir "$RUNNER_TEMP/archive" "$RUNNER_TEMP/sbom"
+          .github/release/kit-archive.sh "$GITHUB_REF_NAME" "$VERSION" "$RUNNER_TEMP/archive"
+          python3 -I .github/release/sbom.py "$VERSION" "$RUNNER_TEMP/dist/requisition_receipt_verifier-$VERSION.tar" \
+            "$RUNNER_TEMP/archive/Requisition-Offline-Verifier-$VERSION.tar.gz" \
+            "$RUNNER_TEMP/dist/verify_receipt-$VERSION.tar.gz" "$RUNNER_TEMP/sbom"
+
+      - name: Summary
+        run: |
+          {
+            echo "### Requisition-Offline-Verifier $GITHUB_REF_NAME: built files (equal to RELEASE-SHA256SUMS)"
+            echo '```'
+            cat RELEASE-SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: |
+            ${{ runner.temp }}/dist/
+            ${{ runner.temp }}/archive/
+            ${{ runner.temp }}/sbom/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: release
+      url: https://hex.pm/packages/requisition_receipt_verifier
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the release keys against the environment's values (held outside the repository)
+        env:
+          TAG: ${{ github.ref_name }}
+          EXPECT_COMMIT: ${{ github.sha }}
+          RELEASE_OPENPGP_FPRS: ${{ vars.RELEASE_OPENPGP_FPRS }}
+          RELEASE_MLDSA87_KEY_SHA256: ${{ vars.RELEASE_MLDSA87_KEY_SHA256 }}
+        run: |
+          # an unset variable is empty: both checks refuse it (usage, exit 2)
+          git fetch --no-tags --force origin "+refs/tags/$TAG:refs/tags/$TAG"
+          .github/release/verify-tag.sh --release-signers "$RELEASE_OPENPGP_FPRS" "$TAG" "${TAG#v}" "$EXPECT_COMMIT"
+          python3 -I verifier/verify_release_sums.py --sums RELEASE-SHA256SUMS \
+            --signature RELEASE-SHA256SUMS.mldsa87.json --keys RELEASE-KEYS.json --mldsa verifier/vendor/mldsa.py \
+            --release-key "$RELEASE_MLDSA87_KEY_SHA256"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: _release
+
+      - name: Compare with the reviewed digests again
+        run: .github/release/check-sums.sh RELEASE-SHA256SUMS _release/dist
+
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        id: attest
+        with:
+          subject-path: |
+            _release/dist/*
+            _release/archive/*
+            _release/sbom/*
+
+      - name: Publish to hex.pm (the reviewed file itself)
+        env:
+          HEX_API_KEY: ${{ secrets.HEX_API_KEY }}
+        run: .github/release/hex-publish.sh _release/dist/requisition_receipt_verifier-*.tar
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          RELEASE_OPENPGP_FPRS: ${{ vars.RELEASE_OPENPGP_FPRS }}
+          RELEASE_MLDSA87_KEY_SHA256: ${{ vars.RELEASE_MLDSA87_KEY_SHA256 }}
+        run: |
+          assets="$RUNNER_TEMP/assets"
+          mkdir "$assets"
+          cp _release/dist/* _release/archive/* _release/sbom/* "$assets/"
+          cp RELEASE-SHA256SUMS RELEASE-SHA256SUMS.mldsa87.json RELEASE-KEYS.json "$assets/"
+          cp "$BUNDLE" "$assets/$TAG.provenance.sigstore.json"
+          (cd "$assets" && sha256sum -- * > "$RUNNER_TEMP/ALL-ASSETS.sha256") && mv "$RUNNER_TEMP/ALL-ASSETS.sha256" "$assets/"
+          gh release create "$TAG" --verify-tag --title "Requisition-Offline-Verifier $TAG" \
+            --notes "Files, digests and how to verify them: SECURITY.md (Verify this release). Release keys (the values of the release environment's variables, held outside the repository): OpenPGP fingerprint(s) $RELEASE_OPENPGP_FPRS; ML-DSA-87 key SHA-256 $RELEASE_MLDSA87_KEY_SHA256." "$assets"/*

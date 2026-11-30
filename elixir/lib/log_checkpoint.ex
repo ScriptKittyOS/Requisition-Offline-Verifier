@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Sudo Apt Holdings LLC (Script Kitty OS & Labs)
-# Derived by scripts/derive.exs from verify_receipt_checkpoint.exs, sha256 c575f8875d67eba418b4853db2f7cbd67a0dc79d1eda60f9920f7746e578e9b4.
+# Derived by scripts/derive.exs from verify_receipt_checkpoint.exs, sha256 6171eb69134c04e903eac3b35b91cb95140b088caf7e542881a19408c75ef7c1.
 #
 # verify_receipt_checkpoint.exs -- the log checkpoint checks of verify_receipt.exs, loaded by it (Code.require_file)
 # only when a checkpoint flag is given, so a receipt checked without one compiles none of this. Not run on its own.
@@ -38,6 +38,8 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
   @decimal ~r/\A(0|[1-9][0-9]{0,17})\z/
   @threshold ~r/\A[1-9][0-9]{0,17}\z/
   @hex4 ~r/\A[0-9a-f]{8}\z/
+  # every byte a witness policy may not hold: all but printable ASCII (0x20 to 0x7E) and LF
+  @not_policy_bytes for(byte <- 0..255, byte != ?\n and (byte < 0x20 or byte > 0x7E), do: <<byte>>)
 
   def flags, do: @flags
 
@@ -80,15 +82,38 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
 
   # ------------------------------------------------------------------ the policy
 
+  # THE READING RULE OF A POLICY (CHECKPOINTS.md), one text for both verifiers: a policy is read only when every byte
+  # is printable ASCII (0x20 to 0x7E) or LF (0x0A); any other byte (a tab, CR, a non-breaking or other Unicode space,
+  # a letter outside ASCII, in a name or in a comment) is not read. Lines are split on LF, a line's comment starts at
+  # its first "#", and fields are split on the space (U+0020) alone, empty fields dropped. A language's own "split on
+  # whitespace" is not used: Python's and Elixir's disagree on which characters are whitespace, so the two verifiers
+  # read one file two ways.
+  #
+  # ONE KEY, ONE COMPONENT. The policy is then judged line by line, in file order, the first fault found named: a line
+  # has exactly its kind's fields (`log <vkey>` two, `witness <name> <vkey>` three, `quorum <name>` two, `quorum none`
+  # included, `group <name> <threshold> <member>...` four or more); a group names no member twice; no two `log` or
+  # `witness` lines carry the same raw public key (the bytes after the key type byte), whatever their vkey names, key
+  # types or component names; no component is named `none`, whose meaning the word `quorum none` gives; and the quorum
+  # reaches each witness by one path (one_path/2, a refusal). So a
+  # quorum counts distinct keys under distinct names: one cosignature cannot stand for two witnesses, nor the log's own
+  # key for a witness, and a trailing field is never dropped in silence.
   def policy(raw) do
-    if not String.valid?(raw), do: usage("the witness policy is not UTF-8")
+    case :binary.match(raw, @not_policy_bytes) do
+      :nomatch ->
+        :ok
+
+      {at, 1} ->
+        line = length(:binary.matches(binary_part(raw, 0, at), "\n")) + 1
+        byte = Base.encode16(binary_part(raw, at, 1))
+        usage("the witness policy, line #{line}: the byte 0x#{byte}; a policy is printable ASCII and LF only")
+    end
 
     acc =
       raw
       |> String.split("\n")
       |> Enum.with_index(1)
-      |> Enum.reduce(%{logs: [], witnesses: [], components: %{}, quorum: nil}, fn {line, n}, acc ->
-        line |> String.split("#", parts: 2) |> hd() |> String.split() |> policy_line(n, acc)
+      |> Enum.reduce(%{logs: [], witnesses: [], components: %{}, quorum: nil, keys: %{}}, fn {line, n}, acc ->
+        line |> String.split("#", parts: 2) |> hd() |> String.split(" ", trim: true) |> policy_line(n, acc)
       end)
 
     cond do
@@ -97,6 +122,8 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
       acc.logs == [] -> usage("the witness policy has no log line: the log key is the relying party's to name")
       true -> :ok
     end
+
+    one_path(acc.components, acc.quorum)
 
     case for(%{kind: :cosig_mldsa44, name: name} <- acc.witnesses, do: name) do
       [] ->
@@ -110,20 +137,50 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
     end
   end
 
+  # ONE PATH PER WITNESS (C1): the quorum reaches each witness by one path, else checkpoint_witness_reached_twice (a
+  # refusal): a group and the witness under one parent, two groups naming one witness, a group named by two groups, at
+  # any depth. Each witness is then one place in the quorum, and one cosignature never meets two. A component the quorum
+  # does not reach is not walked; the walk stops at the first witness reached again.
+  defp one_path(_components, "none"), do: :ok
+  defp one_path(components, quorum), do: one_path(components, quorum, [quorum], MapSet.new())
+
+  defp one_path(_components, _quorum, [], _seen), do: :ok
+
+  defp one_path(components, quorum, [name | rest], seen) do
+    case Map.fetch!(components, name) do
+      {:group, _count, members} ->
+        one_path(components, quorum, members ++ rest, seen)
+
+      {:witness, _key} ->
+        if MapSet.member?(seen, name),
+          do:
+            refuse(
+              "checkpoint_witness_reached_twice",
+              "the witness policy reaches the witness #{inspect(name)} from its quorum #{inspect(quorum)} by more than one path; each witness is one place in a quorum"
+            )
+
+        one_path(components, quorum, rest, MapSet.put(seen, name))
+    end
+  end
+
   defp policy_line([], _n, acc), do: acc
 
-  defp policy_line(["log", text | _], n, acc) do
+  defp policy_line(["log", text], n, acc) do
     case vkey(text) do
-      %{kind: :ed25519} = key -> %{acc | logs: acc.logs ++ [key]}
+      %{kind: :ed25519} = key -> %{one_key(acc, key, n) | logs: acc.logs ++ [key]}
       _ -> usage("the witness policy, line #{n}: not an Ed25519 log vkey")
     end
   end
 
-  defp policy_line(["witness", name, text | _], n, acc) do
-    if Map.has_key?(acc.components, name), do: usage("the witness policy, line #{n}: the name #{inspect(name)} is taken")
+  defp policy_line(["log" | _], n, _acc),
+    do: usage("the witness policy, line #{n}: a log line is `log <vkey>`, two fields")
+
+  defp policy_line(["witness", name, text], n, acc) do
+    component_name(acc, name, n)
 
     case vkey(text) do
       %{kind: kind} = key when kind in [:cosig_ed25519, :cosig_mldsa44] ->
+        acc = one_key(acc, key, n)
         %{acc | components: Map.put(acc.components, name, {:witness, key}), witnesses: acc.witnesses ++ [key]}
 
       _ ->
@@ -131,8 +188,11 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
     end
   end
 
+  defp policy_line(["witness" | _], n, _acc),
+    do: usage("the witness policy, line #{n}: a witness line is `witness <name> <vkey>`, three fields")
+
   defp policy_line(["group", name, threshold | members], n, acc) when members != [] do
-    if Map.has_key?(acc.components, name), do: usage("the witness policy, line #{n}: the name #{inspect(name)} is taken")
+    component_name(acc, name, n)
 
     count =
       cond do
@@ -142,18 +202,47 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
         true -> usage("the witness policy, line #{n}: the threshold #{inspect(threshold)}")
       end
 
+    if length(Enum.uniq(members)) != length(members),
+      do: usage("the witness policy, line #{n}: the group names a member twice")
+
     if not Enum.all?(members, &Map.has_key?(acc.components, &1)),
       do: usage("the witness policy, line #{n}: a member is not defined above it")
 
     %{acc | components: Map.put(acc.components, name, {:group, count, members})}
   end
 
-  defp policy_line(["quorum", name | _], n, acc) do
+  defp policy_line(["group" | _], n, _acc),
+    do: usage("the witness policy, line #{n}: a group line is `group <name> <threshold> <member>...`")
+
+  defp policy_line(["quorum", name], n, acc) do
     if acc.quorum != nil, do: usage("the witness policy, line #{n}: a second quorum line")
     %{acc | quorum: name}
   end
 
+  defp policy_line(["quorum" | _], n, _acc),
+    do: usage("the witness policy, line #{n}: a quorum line is `quorum <name>`, two fields")
+
   defp policy_line(_fields, n, _acc), do: usage("the witness policy, line #{n}: not a policy line")
+
+  # A component's name is new, and is not `none` (the word `quorum none` gives a meaning of its own).
+  defp component_name(acc, name, n) do
+    if name == "none",
+      do: usage("the witness policy, line #{n}: a component named \"none\"; `quorum none` gives that word its meaning")
+
+    if Map.has_key?(acc.components, name), do: usage("the witness policy, line #{n}: the name #{inspect(name)} is taken")
+  end
+
+  # One raw public key is one log key or one witness: a key that a line above already carries, under any vkey name or
+  # key type, is not read again.
+  defp one_key(acc, key, n) do
+    case Map.fetch(acc.keys, key.public) do
+      {:ok, first} ->
+        usage("the witness policy, line #{n}: the public key of line #{first} again; one raw public key is one log or one witness")
+
+      :error ->
+        %{acc | keys: Map.put(acc.keys, key.public, n)}
+    end
+  end
 
   # ------------------------------------------------------------------ the note
 

@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Sudo Apt Holdings LLC (Script Kitty OS & Labs)
 # Runs verifier/verify_offline.py with the log checkpoint flags over every case in checkpoint-vectors/manifest.json
-# and compares each answer with the case's "expect": "ok" must exit 0 with the checkpoint's PASS sentence; a refusal
+# and compares each answer with the case's "expect": "ok" must be a lab pass (the vectors' records are signed by
+# development keys: exit 8, "verdict_code: lab_dev_key", since 0.3.0) with the checkpoint's PASS sentence; a refusal
 # code must exit 6 with "verdict: FAIL (the log checkpoint: <code>)". Offline: opens no network connection.
 # Each case that names a held tree is run a second time with that tree in a held-state file (--held-state), with the
 # same expected answer; a passing case that carries a proof to the key transition's tree is run a third time with an
@@ -15,7 +16,7 @@
 # answer of the evaluation environment) holding each bare value, with and without the checkpoint flags, which is a
 # given co-signature of the wrong form. Each is refused by its code (a co-signature beside the record that is not one
 # in the leaf: "co-signature: not a four-field envelope"), or for the held-state file is a usage
-# error (exit 2, "verdict: FAIL (usage: ..."); the empty text as the cosignature member, a co-signature of no bytes,
+# error (exit 2, "verdict: USAGE (...", since 0.3.0: an input not read is usage, nothing judged); the empty text as the cosignature member, a co-signature of no bytes,
 # and a member left out, pass. The files are written in a temporary directory removed at the end.
 # Usage: sh checkpoint-test.sh        Exit status 0 only if every case gets its expected answer.
 set -u
@@ -123,7 +124,9 @@ for label, case, held_by in runs:
     argv = [sys.executable, "-I", "verifier/verify_offline.py",
             "--arguments", at(manifest["arguments"]), "--act-type", manifest["act_type"],
             "--record", at(case["record"]), "--registry", at(manifest["registry"]),
-            "--lab-verify", "verifier/lab-verify"]
+            "--lab-verify", "verifier/lab-verify",
+            # the key file entry of the vectors names no signer: every signer is accepted, by name (the default: kms alone)
+            "--accept-signer", "any"]
     if case.get("plain"):
         argv += case.get("extra", [])
         run = subprocess.run(argv, capture_output=True, text=True)
@@ -156,13 +159,14 @@ for label, case, held_by in runs:
     run = subprocess.run(argv, capture_output=True, text=True)
     expect = case["expect"]
     if expect == "ok":
-        good = run.returncode == 0 and PASS in run.stdout
+        good = (run.returncode == 8 and run.stdout.rstrip().splitlines()[-1:] == ["verdict_code: lab_dev_key"]
+                and PASS in run.stdout)
         got = "PASS" if good else "exit %d" % run.returncode
     elif expect == "pq_refused":
         good = run.returncode not in (0, 2) and "co-signature: not a four-field envelope" in run.stdout
         got = "refused" if good else "exit %d" % run.returncode
     elif expect == "usage":
-        good = run.returncode == 2 and "verdict: FAIL (usage: " in run.stdout
+        good = run.returncode == 2 and "verdict: USAGE (" in run.stdout
         got = "usage" if good else "exit %d" % run.returncode
     else:
         good = run.returncode == 6 and ("verdict: FAIL (the log checkpoint: %s)" % expect) in run.stdout
