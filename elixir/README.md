@@ -3,9 +3,11 @@
 `verify_receipt.exs`, the Elixir twin of the receipt verifier `verify_receipt.py`, as a Hex package. The receipt
 verifiers are released in the `receipt-verification` folder of HolyTrinity-Benchmark; the Requisition Offline
 Verifier and Requisition-Benchmark run `verify_receipt.py`. It checks
-a Requisition authority receipt offline: the Ed25519 signature under a key registry the relying party supplies, the
-key's status and signing window, and, when asked, the receipt's inclusion under a witnessed log checkpoint of
-Requisition's evaluation environment (`CHECKPOINTS.md`). The exit codes and every verdict are defined in `VERDICTS.md`.
+a Requisition authority receipt offline: a record of version 0 by its Ed25519 signature, or a record of version 1 by
+its ML-DSA-87 and ECDSA P-384 signatures under the floor the relying party gives (`--floor nss` or `--floor
+commercial`); the key's status and signing window under a key file the relying party supplies; the relying party's
+post-quantum cutover instant (`--pq-required-from`); and, when asked, the receipt's inclusion under a witnessed log
+checkpoint of version 0 or 1 (`CHECKPOINTS.md`). The exit codes and every verdict are defined in `VERDICTS.md`.
 It reads no signer: a receipt and its registry have no signer member, so it gives no KMS pass and no lab pass (the lab
 record verifiers read a lab record's signer).
 
@@ -21,7 +23,7 @@ https://github.com/erlang/otp/issues/12305.
 
 ```elixir
 # mix.exs
-{:requisition_receipt_verifier, "== 0.4.0", runtime: false}
+{:requisition_receipt_verifier, "== 0.4.1", runtime: false}
 ```
 
 ```sh

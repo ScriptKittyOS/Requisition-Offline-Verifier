@@ -22,24 +22,24 @@ the attestation bundle are written by the workflow when it releases, so they hav
 (step 5) covers the release files, the kit archive and the bills of materials, and the kit archive's contents are
 checked against `SHA256SUMS` (step 8). These steps check that, from the outside. Each step names the files it needs;
 all of them are attached to the GitHub release
-(`https://github.com/ScriptKittyOS/Requisition-Offline-Verifier/releases/tag/v0.4.0`). The examples are for 0.4.0.
+(`https://github.com/ScriptKittyOS/Requisition-Offline-Verifier/releases/tag/v0.4.1`). The examples are for 0.4.1.
 
 What the release holds:
 
 | File | What it is |
 |---|---|
-| `requisition_receipt_verifier-0.4.0.tar`, `verify_receipt-0.4.0.tar.gz` | the release files |
+| `requisition_receipt_verifier-0.4.1.tar`, `verify_receipt-0.4.1.tar.gz` | the release files |
 | `RELEASE-SHA256SUMS`, `RELEASE-SHA384SUMS` | the SHA-256 and the SHA-384 of each release file, as reviewed (also in the repository at the tag) |
 | `RELEASE-SHA256SUMS.mldsa87.json`, `RELEASE-SHA384SUMS.mldsa87.json` | the ML-DSA-87 signature of each list by the release key |
 | `RELEASE-KEY-TRANSITION.json`, `RELEASE-KEY-TRANSITION.mldsa87.json` | the statement, signed by the earlier release key, that names the release key (step 9) |
 | `RELEASE-TAG.json`, `RELEASE-TAG.mldsa87.json` | the statement that names the release tag, its commit, its tree and the SHA-384 of its files, and its ML-DSA-87 signature by the release key (step 1) |
 | `RELEASE-KEYS.json` | the release's ML-DSA-87 public keys: the release key, and the earlier key with the status `retired` |
-| `verify_receipt-0.4.0.tar.gz` | the command-line program (an escript; it needs an Erlang/OTP 28 runtime) with its licence files: it embeds the Elixir 1.19.2 standard library (`LICENSE.elixir`, `LICENSE.unicode`) |
-| `verify_receipt-0.4.0.cdx.json` | the program archive's bill of materials |
-| `Requisition-Offline-Verifier-0.4.0.tar.gz` | this repository at the tag (step 8) |
-| `Requisition-Offline-Verifier-0.4.0.cdx.json` | the kit archive's bill of materials (the vendored ML-DSA verifier) |
-| `requisition_receipt_verifier-0.4.0.cdx.json` | the software bill of materials (CycloneDX 1.5) |
-| `v0.4.0.provenance.sigstore.json` | the build provenance attestation (SLSA v1, Sigstore bundle) |
+| `verify_receipt-0.4.1.tar.gz` | the command-line program (an escript; it needs an Erlang/OTP 28 runtime) with its licence files: it embeds the Elixir 1.19.2 standard library (`LICENSE.elixir`, `LICENSE.unicode`) |
+| `verify_receipt-0.4.1.cdx.json` | the program archive's bill of materials |
+| `Requisition-Offline-Verifier-0.4.1.tar.gz` | this repository at the tag (step 8) |
+| `Requisition-Offline-Verifier-0.4.1.cdx.json` | the kit archive's bill of materials (the vendored ML-DSA verifier) |
+| `requisition_receipt_verifier-0.4.1.cdx.json` | the software bill of materials (CycloneDX 1.5) |
+| `v0.4.1.provenance.sigstore.json` | the build provenance attestation (SLSA v1, Sigstore bundle) |
 | `ALL-ASSETS.sha256` | the SHA-256 of every file attached to the release |
 
 The ML-DSA-87 release key, from 2026-12-03, has this SHA-256 (of its raw 2,592-byte public key):
@@ -103,11 +103,11 @@ clone made with `--depth`), in which git would show other objects or another his
 `RELEASE-TAG.json`, `RELEASE-TAG.mldsa87.json` and `RELEASE-KEYS.json` from the release:
 
 ```sh
-git clone https://github.com/ScriptKittyOS/Requisition-Offline-Verifier <repo> && git -C <repo> checkout v0.4.0
-test "$(git -C <repo> rev-parse HEAD)" = "$(git -C <repo> rev-parse 'v0.4.0^{commit}')"
+git clone https://github.com/ScriptKittyOS/Requisition-Offline-Verifier <repo> && git -C <repo> checkout v0.4.1
+test "$(git -C <repo> rev-parse HEAD)" = "$(git -C <repo> rev-parse 'v0.4.1^{commit}')"
 git -C <repo> status --porcelain --untracked-files=all --ignored | (! grep .)
 python3 -I <kit>/verifier/verify_release_sums.py --mldsa <kit>/verifier/vendor/mldsa.py --keys RELEASE-KEYS.json \
-    --tag-statement RELEASE-TAG.json --tag-signature RELEASE-TAG.mldsa87.json --tag v0.4.0 --repository <repo> \
+    --tag-statement RELEASE-TAG.json --tag-signature RELEASE-TAG.mldsa87.json --tag v0.4.1 --repository <repo> \
     --expect-key e3a5a8901d97f2b6e7f4d8c9d3e56ea2ce254c6bd6415a556b9bfdabd77f98f2
 ```
 
@@ -118,7 +118,7 @@ when there is one. Both rely on the clone's git folder (`.git`) being as `git cl
 index, such as `git update-index --assume-unchanged`, hides an edited file from the third. The last must print
 `PASS: ...` and name the key above; then use the files of that clone. The repository holds the same signature file as a git note on the
 tag object (`git -C <repo> fetch origin refs/notes/release-mldsa87:refs/notes/release-mldsa87`, then
-`git -C <repo> notes --ref=release-mldsa87 show v0.4.0`). git names the commit and its tree by object ids it computes
+`git -C <repo> notes --ref=release-mldsa87 show v0.4.1`). git names the commit and its tree by object ids it computes
 with SHA-1; the statement does not rest on them alone: the tag object is named by the SHA-384 of its content, and the
 files by `tree_sha384`, computed from their bytes as git's objects hold them. A retired or standby key's
 signature on a tag is refused. Offline once cloned.
@@ -159,8 +159,8 @@ Every line must say `OK`. Offline.
 ### 4. The tag's classical signature (OpenPGP)
 
 ```sh
-git clone https://github.com/ScriptKittyOS/Requisition-Offline-Verifier && cd Requisition-Offline-Verifier && git checkout v0.4.0
-<kit>/.github/release/verify-tag.sh --release-signers "OPENPGP_FPRS" v0.4.0 0.4.0
+git clone https://github.com/ScriptKittyOS/Requisition-Offline-Verifier && cd Requisition-Offline-Verifier && git checkout v0.4.1
+<kit>/.github/release/verify-tag.sh --release-signers "OPENPGP_FPRS" v0.4.1 0.4.1
 ```
 
 `<kit>` is the copy of step 0, by its full path (the lines run in the clone; `verify-tag.sh` is the same file in the
@@ -183,16 +183,16 @@ line: it then requires that statement, signed by that key.
 The publishing job attests every release file. With the GitHub CLI:
 
 ```sh
-gh attestation verify requisition_receipt_verifier-0.4.0.tar --repo ScriptKittyOS/Requisition-Offline-Verifier \
+gh attestation verify requisition_receipt_verifier-0.4.1.tar --repo ScriptKittyOS/Requisition-Offline-Verifier \
     --signer-workflow ScriptKittyOS/Requisition-Offline-Verifier/.github/workflows/release.yml \
-    --source-ref refs/tags/v0.4.0 --deny-self-hosted-runners
+    --source-ref refs/tags/v0.4.1 --deny-self-hosted-runners
 ```
 
 This asks GitHub for the attestation. To check it offline, fetch the trusted root once
 (`gh attestation trusted-root > trusted_root.jsonl`) and give the bundle attached to the release:
 
 ```sh
-gh attestation verify requisition_receipt_verifier-0.4.0.tar --repo ScriptKittyOS/Requisition-Offline-Verifier --bundle v0.4.0.provenance.sigstore.json \
+gh attestation verify requisition_receipt_verifier-0.4.1.tar --repo ScriptKittyOS/Requisition-Offline-Verifier --bundle v0.4.1.provenance.sigstore.json \
     --custom-trusted-root trusted_root.jsonl --signer-workflow ScriptKittyOS/Requisition-Offline-Verifier/.github/workflows/release.yml
 ```
 
@@ -204,10 +204,10 @@ Build Level 2, as GitHub describes its artifact attestations).
 The build is reproducible: the same tag and the pinned tools give the same bytes.
 
 ```sh
-git clone https://github.com/ScriptKittyOS/Requisition-Offline-Verifier && cd Requisition-Offline-Verifier && git checkout v0.4.0
+git clone https://github.com/ScriptKittyOS/Requisition-Offline-Verifier && cd Requisition-Offline-Verifier && git checkout v0.4.1
 # docker; the build runs in the image named in .github/release/elixir-image, pinned by digest, without network
 .github/release/install-hex.sh ../mix-home          # Hex 2.5.3; Mix checks the archive's signature
-.github/release/build.sh v0.4.0 ../rebuilt ../mix-home
+.github/release/build.sh v0.4.1 ../rebuilt ../mix-home
 .github/release/check-sums.sh RELEASE-SHA256SUMS ../rebuilt
 ```
 
@@ -219,7 +219,7 @@ reviewed SHA-256. `install-hex.sh` downloads Hex 2.5.3 (`mix local.hex`); the bu
 hex.pm serves the same package file. Its checksum must be the digest in `RELEASE-SHA256SUMS`:
 
 ```sh
-mix hex.info requisition_receipt_verifier 0.4.0     # prints the release's checksum
+mix hex.info requisition_receipt_verifier 0.4.1     # prints the release's checksum
 ```
 
 In a project that depends on it, the last value of the package's entry in `mix.lock` is that checksum, and Mix
@@ -227,11 +227,11 @@ refuses a later download that does not match it.
 
 ### 8. The kit archive
 
-The kit archive, `Requisition-Offline-Verifier-0.4.0.tar.gz`, holds this repository at the tag. It is not listed in
+The kit archive, `Requisition-Offline-Verifier-0.4.1.tar.gz`, holds this repository at the tag. It is not listed in
 `RELEASE-SHA256SUMS` (it contains that file, so its digest cannot be written there). Check it by its contents:
 
 ```sh
-tar -xzf Requisition-Offline-Verifier-0.4.0.tar.gz && cd Requisition-Offline-Verifier-0.4.0
+tar -xzf Requisition-Offline-Verifier-0.4.1.tar.gz && cd Requisition-Offline-Verifier-0.4.1
 sha256sum --strict --quiet -c SHA256SUMS        # every file of the kit, listed in the signed tag's tree
 ```
 ### 9. If you trusted the earlier release key

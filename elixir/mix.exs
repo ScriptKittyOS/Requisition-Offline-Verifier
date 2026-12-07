@@ -10,7 +10,7 @@
 defmodule RequisitionReceiptVerifier.MixProject do
   use Mix.Project
 
-  @version "0.4.0"
+  @version "0.4.1"
 
   def project do
     [
@@ -20,9 +20,10 @@ defmodule RequisitionReceiptVerifier.MixProject do
       start_permanent: false,
       deps: [],
       description:
-        "Offline checker of Requisition authority receipts (Ed25519, registry key windows, log checkpoints): " <>
-          "verify_receipt.exs, the Elixir twin of verify_receipt.py, as a library and a command. " <>
-          "No dependency beyond Elixir and OTP; no network.",
+        "Offline checker of Requisition authority receipts: records of version 0 (Ed25519) and version 1 " <>
+          "(ML-DSA-87 and ECDSA P-384, under the relying party's floor), registry key windows, " <>
+          "the post-quantum cutover instant, and log checkpoints of versions 0 and 1. " <>
+          "Elixir twin of verify_receipt.py. No network.",
       package: package(),
       escript: [main_module: RequisitionReceiptVerifier.CLI, name: "verify_receipt"],
       source_url: "https://github.com/ScriptKittyOS/Requisition-Offline-Verifier"

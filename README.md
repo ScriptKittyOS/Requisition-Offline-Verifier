@@ -93,7 +93,7 @@ Three companion packages are published. None of them is needed to run this verif
 |---|---|---|---|
 | `requisition-aws` | 0.4.0 | PyPI: <https://pypi.org/project/requisition-aws/0.4.0/> | Python adapters for Requisition's evaluation environment and an offline check of its records |
 | `requisition-ts` | 0.4.0 | npm: <https://www.npmjs.com/package/requisition-ts/v/0.4.0> | a TypeScript SDK and an MCP proxy for the same environment |
-| `requisition_receipt_verifier` | 0.4.0 | Hex: <https://hex.pm/packages/requisition_receipt_verifier/0.4.0> | the Elixir receipt verifier, built from [`elixir/`](elixir/README.md) of this repository |
+| `requisition_receipt_verifier` | 0.4.1 | Hex: <https://hex.pm/packages/requisition_receipt_verifier/0.4.1> | the Elixir receipt verifier, built from [`elixir/`](elixir/README.md) of this repository |
 
 Earlier versions: `requisition-aws` 0.1.0 and 0.2.0 are yanked on PyPI; `requisition-ts` 0.2.0, 0.1.0 and 0.0.0-stage are deprecated on npm; `requisition_receipt_verifier` 0.1.0 is retired on Hex.
 
@@ -121,7 +121,7 @@ npm view requisition-ts@0.4.0 dist.integrity
 
 Expected: `sha512-tCHSpj2c7hEyP/z+/MoT3SZJliXQ0DT8Mg5tN0CLUINJCQG31p7aOtnj7rCbopzIlz2Wk92afMOS/nB5oqlP0A==`. To compute it from the file: `npm pack requisition-ts@0.4.0`, then `openssl dgst -sha512 -binary requisition-ts-0.4.0.tgz | openssl base64 -A` prints the part after `sha512-`. The SHA-256 of that file is `7ab9104cbd9b751e06c78a0668ce96d28560778997519eabd8cc51e49496d2cc`.
 
-**Hex, by the checksum in `mix.lock` and the signed tag.** After `mix deps.get`, the last value of the package's entry in `mix.lock` is the SHA-256 of the downloaded package file, and Mix refuses a later download that does not match it. Expected: `ed1591ab3cc10e1f229b7813b874f6629f7a7831b1294c03bf27d36338ef4097`. `mix hex.package fetch requisition_receipt_verifier 0.4.0` downloads the same file without adding a dependency, for `sha256sum`. Each of the 12 files inside the package is, byte for byte, the file of the same name under `elixir/` at this repository's signed tag `v0.4.0`.
+**Hex, by the checksum in `mix.lock` and the signed tag.** After `mix deps.get`, the last value of the package's entry in `mix.lock` is the SHA-256 of the downloaded package file, and Mix refuses a later download that does not match it. Expected: `eab80e3a6ccab76010cf56b567e0a157a673d6752a1e2e9fa6b32189e1bfa7a2`. `mix hex.package fetch requisition_receipt_verifier 0.4.1` downloads the same file without adding a dependency, for `sha256sum`. Each of the 12 files inside the package is, byte for byte, the file of the same name under `elixir/` at this repository's signed tag `v0.4.1`.
 
 ## What happened in the run
 

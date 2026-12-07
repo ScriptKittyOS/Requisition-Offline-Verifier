@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- The package description and the README's opening name what 0.4.0 checks: records of version 1 (ML-DSA-87 and ECDSA
+  P-384), the cutover instant and checkpoints of log version 1. No code changed; every verdict is that of 0.4.0.
+
 ## 0.4.0
 
 The conformance corpus holds 2,369 cases (`conformance/`; `sh conformance/run.sh` runs this kit's rows): the 2,168 of

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- The package description and the README's opening name what 0.4.0 checks: records of version 1 (ML-DSA-87 and ECDSA
+  P-384), the cutover instant and checkpoints of log version 1. No code changed; every verdict is that of 0.4.0.
+
 ## 0.4.0
 
 - RECORDS OF VERSION 1. The command reads a record of version 1: signature lines of ML-DSA-87 and ECDSA P-384 (with
