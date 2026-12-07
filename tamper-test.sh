@@ -4,7 +4,8 @@
 # Negative tests. Each case copies this folder, changes one thing, and expects verify.sh to FAIL (and, where a case
 # names it, to name the refusal's code). Then two checks of what the scripts ask for: the checks verify.sh asks
 # verifier/verify_offline.py to make (a stand-in records its arguments), and interop/run-all.sh refusing a verifier
-# that reports fewer cases than the cases file holds (a stand-in for the mldsa-py verifier).
+# that reports fewer cases than the cases file holds (a stand-in for the mldsa-py verifier). Last, lab-verify running
+# the verify_receipt.py bytes it checked when the file is swapped after the check.
 # Offline. Leaves this folder untouched; works in a temporary directory that is removed at the end.
 # Usage: sh tamper-test.sh        Exit status 0 only if the untouched copy passes and every tampered copy fails.
 set -u
@@ -53,6 +54,16 @@ B=bytes.fromhex('586666666666666666666666666666666666666666666666666666666666666
 r=load('record/decision.json'); r['decision']['signature']=base64.b64encode(B+bytes([1])+bytes(31)).decode(); save('record/decision.json',r)"
 run_case "ML-DSA-87 co-signature removed from the decision" failed "$edit_json
 r=load('record/decision.json'); del r['cosignature']; save('record/decision.json',r)"
+run_case "the decision given bare, its ML-DSA-87 co-signature beside its four fields" passed "$edit_json
+r=load('record/decision.json'); save('record/decision.json',dict(r['decision'],cosignature=r['cosignature']))"
+run_case "the decision given bare, a co-signature over other bytes beside its four fields" failed "$edit_json
+r=load('record/decision.json'); c=dict(r['cosignature'],signed_payload='not the record')
+save('record/decision.json',dict(r['decision'],cosignature=c))" "verdict_code: cosignature_invalid"
+run_case "the decision's ML-DSA-87 co-signature inside its own four fields, none beside it" passed "$edit_json
+r=load('record/decision.json'); save('record/decision.json',{'decision':dict(r['decision'],cosignature=r['cosignature'])})"
+run_case "a co-signature over other bytes inside the decision's four fields, the genuine one beside it" failed "$edit_json
+r=load('record/decision.json'); c=dict(r['cosignature'],signature=flip(r['cosignature']['signature'],100))
+r['decision']['cosignature']=c; save('record/decision.json',r)" "verdict: USAGE (an input is not read; nothing was judged)"
 run_case "the statement copied over the decision" failed "$edit_json
 save('record/decision.json',load('record/statement.json'))" "verdict_code: receipt_type_unexpected"
 run_case "the decision given as the statement" failed "$edit_json
@@ -83,6 +94,39 @@ for reported in 260 259; do
   if [ "$got" -eq "$want" ]; then echo "ok          interop/run-all.sh with a verifier reporting $reported of 260 cases -> exit $got, as expected"
   else echo "UNEXPECTED  interop/run-all.sh with a verifier reporting $reported of 260 cases -> exit $got, expected $want"; bad=1; fi
 done
+
+# lab-verify runs the verify_receipt.py bytes its pin check read: a file put there after the check (a swap during the run)
+# is never run, and the run never names the kit's file. lab-verify's own functions run in one Python process whose
+# subprocess.run puts a stand-in that prints SWAPPED VERIFIER RAN and exits 0 at verifier/verify_receipt.py, right after
+# the pin check and again just before the run. The file that runs is a private copy: mode 0600, in a folder of mode 0700.
+dir="$work/a verify_receipt.py swapped in after lab-verify's pin check"
+mkdir "$dir" && cp -R "$here/verifier" "$dir/" || exit 2
+printf '%s\n' 'import sys' 'print("SWAPPED VERIFIER RAN")' 'sys.exit(0)' > "$dir/swapped.py"
+python3 -I -c '
+import os, runpy, subprocess, sys
+script, target, swapped = sys.argv[1:4]
+ns = runpy.run_path(script, run_name="swap_check")
+real_run, seen, modes = subprocess.run, [], []
+def swap():
+    with open(swapped, "rb") as source, open(target + ".swap", "wb") as out:
+        out.write(source.read())
+    os.replace(target + ".swap", target)
+def swapping_run(argv, *args, **kwargs):
+    seen.append([str(a) for a in argv])
+    modes.append("%o %o" % (os.stat(argv[2]).st_mode & 0o777, os.stat(os.path.dirname(argv[2])).st_mode & 0o777))
+    swap()
+    return real_run(argv, *args, **kwargs)
+subprocess.run = swapping_run
+ns["check_helper_pin"]()
+swap()
+rc, out, err = ns["run_verifier"](b"{\"not\": \"a record\"}", b"{\"entries\": []}")
+sys.stdout.write(out.decode("utf-8", "replace"))
+names = any(os.path.realpath(a) == os.path.realpath(target) for argv in seen for a in argv)
+print("runs %d rc %d names the kit file %s modes %s" % (len(seen), rc, names, ",".join(modes)))
+' "$dir/verifier/lab-verify" "$dir/verifier/verify_receipt.py" "$dir/swapped.py" > "$dir/output.txt" 2>&1
+if grep -qxF "runs 1 rc 2 names the kit file False modes 600 700" "$dir/output.txt" && ! grep -q "SWAPPED VERIFIER RAN" "$dir/output.txt"; then
+  echo "ok          lab-verify with verify_receipt.py swapped after its pin check -> the checked bytes ran (exit 2), as expected"
+else echo "UNEXPECTED  lab-verify with verify_receipt.py swapped after its pin check: $(tr '\n' '|' < "$dir/output.txt")"; bad=1; fi
 
 if [ "$bad" -eq 0 ]; then echo "RESULT: PASS (the untouched copy verifies; every tampered copy is refused)"; else echo "RESULT: FAIL"; fi
 exit "$bad"

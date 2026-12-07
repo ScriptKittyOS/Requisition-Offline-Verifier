@@ -12,12 +12,17 @@
 # JSON value (false, true, null, 0, 1, "", "x", [], {}), which is a given file of the wrong form, never the flag left
 # out; each member a checkpoint input may leave out (a proof's hash, its leaf_hash, the record's cosignature and the
 # signature of a cosignature object) written as null, false, true, 0, "", [] and {}, which is a written member, never
-# an absent one; and a co-signature beside the record (a --cosignature file, or the member beside the record in an
-# answer of the evaluation environment) holding each bare value, with and without the checkpoint flags, which is a
-# given co-signature of the wrong form. Each is refused by its code (a co-signature beside the record that is not one
-# in the leaf: "co-signature: not a four-field envelope"), or for the held-state file is a usage
-# error (exit 2, "verdict: USAGE (...", since 0.3.0: an input not read is usage, nothing judged); the empty text as the cosignature member, a co-signature of no bytes,
-# and a member left out, pass. The files are written in a temporary directory removed at the end.
+# an absent one; a --cosignature file holding each bare value, with and without the checkpoint flags, which is a
+# given co-signature of the wrong form; and the member beside the record in an answer of the evaluation environment
+# holding each bare value, with and without the checkpoint flags, which is no co-signature (the record format: "null,
+# empty or another type is no co-signature"). Each is refused by its code (a --cosignature file that is not one in
+# the leaf: "co-signature: not a four-field envelope"), or for the held-state file is a usage
+# error (exit 2, "verdict: USAGE (...", since 0.3.0: an input not read is usage, nothing judged); the empty text as the
+# cosignature member, a co-signature of no bytes, a member left out, and a member beside the record in an answer that is
+# no co-signature (the record announces none), pass, the last with the line "co-signature: none (the member ...".
+# Last, the held-state writer of verify_receipt.py, verify_offline.py and lab-verify is given a link planted at
+# every name its temporary file may take, and must refuse without writing through it.
+# The files are written in a temporary directory removed at the end.
 # Usage: sh checkpoint-test.sh        Exit status 0 only if every case gets its expected answer.
 set -u
 cd "$(dirname "$0")" || exit 2
@@ -26,6 +31,7 @@ import json, os, subprocess, sys, tempfile
 
 HOME = "checkpoint-vectors"
 PASS = "It is included in a checkpoint of the evaluation environment"
+NONE = "co-signature: none (the member \"cosignature\" beside the record is not a four-field envelope"
 try:
     with open(os.path.join(HOME, "manifest.json"), encoding="utf-8") as handle:
         manifest = json.load(handle)
@@ -101,8 +107,8 @@ for file, member, name, refusal in MEMBERS:
         shown = "left out" if value is KeyError else json.dumps(value)
         other.append(("%s of %s %s (%s)" % (member, file.replace("_", " "), shown, name), case, "flags"))
 
-# a co-signature beside the record, given whatever it holds: a --cosignature file, and the member beside the record
-# in an answer of the evaluation environment
+# a --cosignature file is a given co-signature, whatever it holds; the member beside the record in an answer of the
+# evaluation environment is one only when it is a four-field envelope (else no co-signature: the record passes)
 with open(at(named["included-no-held"]["record"]), encoding="utf-8") as handle:
     envelope = handle.read()
 # (under the checkpoint flags it rides in the record leaf: refused checkpoint_leaf_malformed, except the empty text, a
@@ -115,7 +121,7 @@ for value in BARE:
         case = dict(named["included-no-held"], expect=expect, plain=plain)
         case["extra"] = ["--cosignature", written("cosignature.json", value + "\n")]
         other.append(("--cosignature holding %s%s" % (value, where), case, "flags"))
-        case = dict(named["included-no-held"], expect=expect, plain=plain)
+        case = dict(named["included-no-held"], expect="ok", plain=plain)
         case["record"] = os.path.abspath(written("answer.json", "{\"decision\": %s, \"cosignature\": %s}\n" % (envelope, value)))
         other.append(("an answer whose cosignature is %s%s" % (value, where), case, "flags"))
 
@@ -130,8 +136,14 @@ for label, case, held_by in runs:
     if case.get("plain"):
         argv += case.get("extra", [])
         run = subprocess.run(argv, capture_output=True, text=True)
-        good = run.returncode not in (0, 2) and "co-signature: not a four-field envelope" in run.stdout
-        print("%-11s %-38s -> %s" % ("ok" if good else "UNEXPECTED", label, "refused" if good else "exit %d" % run.returncode))
+        if case["expect"] == "ok":
+            good = (run.returncode == 8 and run.stdout.rstrip().splitlines()[-1:] == ["verdict_code: lab_dev_key"]
+                    and NONE in run.stdout)
+            got = "PASS, no co-signature"
+        else:
+            good = run.returncode not in (0, 2) and "co-signature: not a four-field envelope" in run.stdout
+            got = "refused"
+        print("%-11s %-38s -> %s" % ("ok" if good else "UNEXPECTED", label, got if good else "exit %d" % run.returncode))
         bad = bad or not good
         continue
     argv += ["--checkpoint", at(case["checkpoint"]), "--inclusion-proof", at(case["inclusion_proof"]),
@@ -160,7 +172,7 @@ for label, case, held_by in runs:
     expect = case["expect"]
     if expect == "ok":
         good = (run.returncode == 8 and run.stdout.rstrip().splitlines()[-1:] == ["verdict_code: lab_dev_key"]
-                and PASS in run.stdout)
+                and PASS in run.stdout and (NONE in run.stdout or not label.startswith("an answer whose cosignature")))
         got = "PASS" if good else "exit %d" % run.returncode
     elif expect == "pq_refused":
         good = run.returncode not in (0, 2) and "co-signature: not a four-field envelope" in run.stdout
@@ -175,6 +187,36 @@ for label, case, held_by in runs:
                                   "" if good else " (expected %s)" % expect))
     bad = bad or not good
 
+# The held-state writer of each tool (HELD-STATE, one text in the three): a link planted, by another account of the
+# folder, at every name its temporary file may take (the process id'"'"'s, and the one a fixed random source gives) is
+# never written through, the held-state file is not made, and the write is refused.
+import runpy
+WRITERS = ("verifier/verify_receipt.py", "verifier/verify_offline.py", "verifier/lab-verify")
+for tool in WRITERS:
+    folder = tempfile.mkdtemp(dir=work.name)
+    victim = os.path.join(folder, "victim.txt")
+    with open(victim, "w", encoding="utf-8") as handle:
+        handle.write("victim bytes\n")
+    held = os.path.join(folder, "held.json")
+    real = os.urandom
+    os.urandom = lambda n: bytes(n)
+    try:
+        for name in (".held.json.%d.tmp" % os.getpid(), ".held.json.%s.tmp" % ("00" * 8)):
+            os.symlink(victim, os.path.join(folder, name))
+        write = runpy.run_path(tool, run_name="held_state_probe")["write_held_state"]
+        try:
+            answer = "wrote: %s" % write(held, "{}\n", "o", 9, None, lambda p: json.load(open(p, encoding="utf-8")))
+        except ValueError as error:
+            answer = "refused: %s" % error
+    finally:
+        os.urandom = real
+    with open(victim, encoding="utf-8") as handle:
+        good = handle.read() == "victim bytes\n" and not os.path.lexists(held)
+    good = good and answer.startswith("refused: cannot write the held-state file")
+    print("%-11s %-38s -> %s" % ("ok" if good else "UNEXPECTED", "a planted link, " + os.path.basename(tool),
+                                 answer[:90]))
+    bad = bad or not good
+
 work.cleanup()
 total = len(manifest["cases"])
 passes = sum(1 for case in manifest["cases"] if case["expect"] == "ok")
@@ -182,7 +224,7 @@ if bad:
     print("RESULT: FAIL")
 else:
     print("RESULT: PASS (%d cases: %d pass, %d refused by name, each as expected; %d runs with a held-state file; "
-          "%d runs with an input of another form, each as expected)"
-          % (total, passes, total - passes, len(runs) - total - len(other), len(other)))
+          "%d runs with an input of another form, each as expected; %d held-state writers never write through a "
+          "planted link)" % (total, passes, total - passes, len(runs) - total - len(other), len(other), len(WRITERS)))
 sys.exit(1 if bad else 0)
 '

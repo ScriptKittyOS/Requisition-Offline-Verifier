@@ -9,8 +9,8 @@ defmodule RequisitionReceiptVerifier.PackageTest do
   # the two scripts after the changes for the next release (PROVENANCE.md, "Changes to the verifier for the next
   # release"), which follow those of 2026-11-19
   @sources %{
-    "sources/verify_receipt.exs" => "1aefec4760023199370750d381b84600de981117005eb6635b66e5010a0b9385",
-    "sources/verify_receipt_checkpoint.exs" => "6171eb69134c04e903eac3b35b91cb95140b088caf7e542881a19408c75ef7c1"
+    "sources/verify_receipt.exs" => "e86e5811c2bd1cdf3b851c910d41cbf0caf5fd55873d9b1e0f7df8e33feba50d",
+    "sources/verify_receipt_checkpoint.exs" => "f94876964d8981d5cb09785efb224942cbeb9647f48b4cc6c80666a6d1e1dfc1"
   }
   @apache "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
   @spdx "# SPDX-License-Identifier: Apache-2.0"

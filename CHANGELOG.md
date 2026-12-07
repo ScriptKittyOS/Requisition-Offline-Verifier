@@ -1,5 +1,78 @@
 # Changelog
 
+## 0.4.0
+
+The conformance corpus holds 2,369 cases (`conformance/`; `sh conformance/run.sh` runs this kit's rows): the 2,168 of
+0.3.0 with their expected answers unchanged, and 201 new rows (87 of records of version 1, 15 of the cutover instant,
+99 of co-signatures beside and inside a record's envelope, 72 of them for a member `cosignature` that is no
+co-signature). Changes a caller can see:
+
+- RECORDS OF VERSION 1. `verifier/verify_receipt.py` and the Hex package read a record of version 1: signature lines
+  of ML-DSA-87 and ECDSA P-384 (with SHA-384), judged under the floor the relying party gives, `--floor nss` (an
+  ML-DSA-87 signature decides alone) or `--floor commercial` (an ML-DSA-87 and an ECDSA P-384 signature, both of
+  which must verify). No `--floor`: usage, exit 2, `floor_missing`; another value: usage, `floor_unknown`; nothing is
+  judged. Release 0.3.0 answers usage (exit 2) on a record of version 1, and on `--floor`: it judges none. The new
+  refusals: `required_line_missing` (the floor's lines are not all present and valid), `key_algorithm_not_v1` (a line
+  names an Ed25519 key), `line_algorithm_mismatch`, `line_algorithm_unknown`, `public_key_malformed` (a key not of its
+  algorithm's form: ML-DSA-87 2,592 bytes, ECDSA P-384 the 97 bytes 0x04 || X || Y of a point on the curve),
+  `signed_bytes_over_bound` (signed bytes over 4,096 bytes), `key_verification_ended` (the instant of verification is
+  at or after the key's `verify_until`). A key file of version 1 is one trust root: once the record's own entry has
+  passed its checks, every other entry must be one the verifier reads and hold its algorithm's raw form of the key,
+  else the whole file is refused, `key_file_malformed`. A record of version 0 without the new flags is judged as
+  before. The Hex package checks ML-DSA-87 and P-384 with the runtime's `:crypto`; on an Erlang/OTP without ML-DSA-87
+  a verdict that needs one is usage, exit 2, `mldsa87_unavailable_in_runtime`.
+- THE CUTOVER INSTANT. `--pq-required-from TIME` (the form `YYYY-MM-DDTHH:MM:SSZ`, a real day and time, else usage)
+  is the relying party's cutover for records of version 0: a record signed at or after it is refused, `pq_missing`,
+  unless an ML-DSA-87 co-signature that the record's signed metadata names covers the record's own signed bytes and
+  verifies under a key of the key file valid when the record was signed; `--allow-classical-only` does not lift it. A
+  record signed before the instant is judged as before. Release 0.3.0 answers usage (exit 2) on the flag.
+- CHECKPOINTS OF LOG VERSION 1. `verifier/verify_receipt.py` and the Hex package read a checkpoint whose root line is
+  the base64 of 48 bytes as one of log version 1 (`verifier/CHECKPOINTS.md`, "Log version 1"): an ML-DSA-87 log key in
+  the witness policy, the note's ML-DSA-87 line over its three-line text, inclusion and consistency proofs over the
+  SHA-384 tree, a held root of that tree, and the log's key change of version 1 (the old key's endorsement and the new
+  key's confirmation). A checkpoint of version 0 is judged as before.
+- `verifier/lab-verify` pins the new `verify_receipt.py`'s SHA-256.
+- CO-SIGNATURES (`verifier/verify_offline.py`). A co-signature beside a bare record envelope is judged as one beside a
+  wrapped record; a co-signature inside a wrapped record's own four fields is the record's; a different one beside the
+  wrapper as well is two co-signatures, usage (exit 2), since which one is meant is not read; the same bytes in both
+  places are one. A member beside the wrapper that is no co-signature is none, and the report says so. A second
+  co-signature given with `--cosignature` beside the record's own is usage. A co-signature that does not verify, or that
+  the record's signed bytes do not announce, is refused, `cosignature_invalid`, never read as no co-signature.
+- RELEASE CHECKS (`.github/release/verify-tag.sh` and `verifier/verify_release_sums.py`). The release tag carries an
+  ML-DSA-87 signature of its tag statement (`RELEASE-TAG.json`, a git note; the statement binds the tag object, the
+  commit, the tree and `tree_sha384`, the SHA-384 of every file's bytes), checked before its OpenPGP signature. The
+  release key file is of version 2 (release, retired, standby and test keys: a retired key verifies only the digest
+  lists it signed, a standby key signs nothing); `RELEASE-SHA384SUMS` beside `RELEASE-SHA256SUMS`; a key transition
+  statement signed by the retired key names the new one. The OpenPGP check reads ECDSA P-384 keys beside Ed25519, key
+  sets, expiry and several retired tag keys, and refuses a NUL byte in `RELEASE-SIGNERS` or the transition statement.
+  Both tag checks refuse a repository with a ref under `refs/replace/`, a grafts file or a shallow history.
+  verify-tag.sh refuses a signed tag object whose own `tag` header names another tag than the ref it is checked under,
+  and `--tag-object OID` binds the ref to the object the caller resolved; the checker's `--expect-tag-object`,
+  `--expect-commit` and `--expect-tree` tie the tag statement to the objects the caller resolved.
+- RELEASE WORKFLOW. The publish job runs only copies of the files `.github/release/CHECKERS.sha256` lists, each
+  checked against it, and the manifest against `RELEASE_CHECKERS_SHA256`, a value of the release environment held
+  outside the repository; each job resolves the tag once, to its tag object, and both gates and every later step use
+  that object; Gate 1 requires the tag statement to name the run's commit and the tree checked out; before anything is
+  written, the tag on origin must still name the object the gates checked. SECURITY.md's steps take the checker from
+  outside the release (step 0, by SHA-256) and check the tag's OpenPGP signature in a throwaway keyring.
+- `verifier/verify_offline.py` reads a member `cosignature` beside the wrapped record of a `/v1` answer by the record
+  format's rule, as it reads one beside the envelope's four fields: a value that is not a four-field envelope of text
+  members (null, false, `""`, `{}`, `[]`, a partial envelope) is no co-signature, so a record that announces none
+  passes as it does with no member (it was refused `cosignature_malformed`, exit 4, while the requisition-aws and
+  requisition-ts libraries passed it); a record that announces one is still refused `cosignature_stripped`. The report
+  says the member is no co-signature. A file named by `--cosignature` is still a co-signature, whatever it holds.
+- The conformance corpus `conformance/` has 72 rows of class Q for a member `cosignature` that
+  is no co-signature (null, false, `""`, `{}`, `[]`, a text, a number, a partial envelope) beside a record that
+  announces none, in a `/v1` answer's `{decision, cosignature}` form and beside the bare envelope: the record passes
+  as it does with no member, on every surface that reads the form (the record format's rule, "null, empty or another
+  type is no co-signature", wherever the member sits). `conformance/tools/build.py` reads a co-signature by that rule
+  too. `PROVENANCE.md` names the new `MANIFEST.sha256` (the one it named before was already not the committed file's).
+- `tools/conformance_run.py` (the runner the requisition-aws tests share): a `record` row's file bytes go to the
+  library's own reader (`requisition_aws.gate.read_record_file`), which reads the record and its one co-signature
+  (ONE RECORD, ONE ANSWER); the runner no longer reads the record or applies that rule itself, so a library without
+  the rule fails the rows of class Q, and one without the reader answers every record row usage. `PROVENANCE.md`
+  names the runner's new SHA-256 (the one it named before was already not this file's).
+
 ## 0.3.0
 
 The verifiers of this kit, the Hex package `requisition_receipt_verifier` (built from `elixir/`), and the offline

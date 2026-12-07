@@ -10,6 +10,10 @@ defmodule RequisitionReceiptVerifier.ConformanceTest do
   # the code; 6 refuse (key compromised, no code line); 2 usage. A row that names a code is answered with that code; a
   # row with `held_after` leaves the held-state file holding that value (null: no file).
   #
+  # A row that names `mldsa87` in `needs` rests on an ML-DSA-87 signature, which the package checks with the runtime's
+  # :crypto: on a runtime without it (an Erlang/OTP on OpenSSL older than 3.5) such a row answers usage,
+  # `mldsa87_unavailable_in_runtime`, nothing judged (the runner's --without mldsa87), and on one with it as the row says.
+  #
   # The corpus is checked against its MANIFEST.sha256 first, and the test passes only when every receipt row of
   # cases.json ran and answered as the row says: a run of fewer rows, or of a changed file, is no verdict.
   use ExUnit.Case, async: true
@@ -77,7 +81,7 @@ defmodule RequisitionReceiptVerifier.ConformanceTest do
       )
 
     {got, got_code} = answer(out, rc)
-    want = row["expect"]
+    want = expected(row)
 
     misses =
       [
@@ -92,6 +96,14 @@ defmodule RequisitionReceiptVerifier.ConformanceTest do
       |> Enum.reject(&is_nil/1)
 
     {row["id"], row["class"], misses}
+  end
+
+  defp mldsa87?, do: :mldsa87 in :crypto.supports(:public_keys)
+
+  defp expected(row) do
+    if "mldsa87" in Map.get(row, "needs", []) and not mldsa87?(),
+      do: %{"answer" => "usage", "code" => "mldsa87_unavailable_in_runtime"},
+      else: row["expect"]
   end
 
   setup do

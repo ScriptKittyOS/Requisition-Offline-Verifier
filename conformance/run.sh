@@ -57,14 +57,20 @@ if bad:
     sys.exit(1)
 PY
 # COUNTS IN PROSE: every count of the corpus the kit's README.md, CHANGELOG.md and PROVENANCE.md state ("N cases" on a
-# line that names the conformance corpus or its folder) is the count of cases.json
+# line that names the conformance corpus or its folder) is the count of cases.json. Of CHANGELOG.md the newest section
+# alone is read: an entry of a published release stays as it was published, with the count of its own corpus
 python3 -I - "$here" "$kit" <<'PY' || exit 4
 import json, os, re, sys
 here, kit = sys.argv[1:]
 rows = json.load(open(os.path.join(here, "cases.json"), encoding="utf-8"))["cases"]
 found, wrong = 0, []
 for name in ("README.md", "CHANGELOG.md", "PROVENANCE.md"):
-    for line in open(os.path.join(kit, name), encoding="utf-8").read().splitlines():
+    text = open(os.path.join(kit, name), encoding="utf-8").read()
+    if name == "CHANGELOG.md":
+        first = text.find("\n## ")
+        later = text.find("\n## ", first + 1)
+        text = text if later == -1 else text[:later]
+    for line in text.splitlines():
         if "conformance corpus" not in line and "conformance/" not in line:
             continue
         for m in re.finditer(r"(\d[\d,]*)\s+cases\b", line):

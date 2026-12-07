@@ -24,11 +24,13 @@ The verifier files of this release (the table below) are their sources after the
 of rules shared by every public verifier of these records, pinned by the conformance corpus in `conformance/`. As
 before, the source commits are identified by each file's SHA-256 in the tables. What changed is in `CHANGELOG.md`.
 
-- `conformance/` is the conformance corpus: 2,168 cases with `cases.json`, the one code table `codes.json`, and
-  `MANIFEST.sha256` (`c6ff6de8be3a9340ac0fafddcad25a6032cf7b01f4ee12a6311879508e1d47e5`), the same bytes as the copies in the requisition-aws and requisition-ts repositories. Its
+- `conformance/` is the conformance corpus: 2,369 cases with `cases.json`, the one code table `codes.json`, and
+  `MANIFEST.sha256` (`6d5f7a94becdc10e5d19570dedc82fa29a7a7efb61f55301b1aa33cb8602a76c`), the same bytes as the copies in the requisition-aws and requisition-ts repositories. Its
   files are written by `conformance/tools/build.py` from a public seed text; every key in it is synthetic.
 - `conformance/run.sh` runs it through this kit's verifiers with `tools/conformance_run.py`, which is, byte for byte,
-  the runner of Requisition's and requisition-aws's own tests (SHA-256 `2159aebf630bec10fabf47ab54ba0f2e4a503f3c1f1f0a29e37b1cb49be3b34a`).
+  the runner of Requisition's and requisition-aws's own tests (SHA-256 `2be818c63e62435e4f635999d33ef313fa8543d26f7ead760cecd3a549b1a1d7`).
+  It gives a record row's file bytes to the library's own reader (`requisition_aws.gate.read_record_file`) and reads
+  none of the record itself: a library without a rule of the corpus fails its rows.
 - The kit's tag `v0.2.0` refuses the records the evaluation environment has signed since 2026-11-19, whose `hands`
   label is spelled without its earlier suffix; this release accepts both spellings (the kit's own `record/` signs the
   earlier one, and `verify.sh` runs it).
@@ -40,9 +42,9 @@ history.
 
 | File | Source path | Source commit | SHA-256 | Changes |
 |---|---|---|---|---|
-| `verifier/verify_offline.py` | `bin/verify_offline.py` (requisition-aws) | see the note below the table | `cfd5dce7bec42ae509159b894765152d126dd050a8e30d6092fba222c5ba3a39` | none |
-| `verifier/lab-verify` | `bin/lab-verify` (requisition) | see the note below the table | `00a3e5b93cc896680eaf271f9c0fe694de9f6b9f8165e17dc96049943474cb08` (source file: `fbad20aa55a793d09386b1567ee626088a23f5485c32c3654c667ad91a040960`) | one: see below |
-| `verifier/verify_receipt.py` | `bench/holytrinity-v2/verifier/verify_receipt.py` (requisition) | see the note below the table | `ea511d6d8b5c7853745b535e03af68e0caa78a891be6f5fac5392db63f5a3c93` | none |
+| `verifier/verify_offline.py` | `bin/verify_offline.py` (requisition-aws) | see the note below the table | `0950b5c7e550a46f6d27c0fc7cbe5c8204b235b88ad86baaa5ca234da5c0f486` | none |
+| `verifier/lab-verify` | `bin/lab-verify` (requisition) | see the note below the table | `5441560c712b0a51f4e2695a8d62231a174a3bc401beadae13779ffe74c3b658` (source file: `66fc35e92aa3c9e8add160519cd116d967ae59bae7d4c486e8b386e3e7c93072`) | one: see below |
+| `verifier/verify_receipt.py` | `bench/holytrinity-v2/verifier/verify_receipt.py` (requisition) | see the note below the table | `e43c2632694c28a5cca2ddadcd911de75d637b93285d548cab57c9f4e53e546e` | none |
 | `verifier/vendor/mldsa.py` | mldsa-py 1.0.1, `src/mldsa/mldsa.py` | upstream release | `0e8885d01ed76919f3152caa160f90949c03efc6a3748865aaf4beb2737c7a4a` | none |
 | `verifier/vendor/LICENSE.mldsa` | mldsa-py 1.0.1, `LICENSE` | upstream release | `74b344a43288283ca7896b38d859bd6b91035110bb9c69856afbc60a01ff65e4` | none |
 
@@ -59,7 +61,7 @@ table (for `lab-verify`, the source file's).
 that path was changed. Nothing else differs. The complete difference from the source file:
 
 ```diff
-194,200c194
+228,234c228
 < VERIFIER = os.path.join(
 <     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 <     "bench",
@@ -389,6 +391,12 @@ The evaluation environment's log checkpoint check (`verify_receipt.py`, and the 
   refuses the `null` too: with the checkpoint flags of the evaluation environment `checkpoint_leaf_malformed`, without
   them "co-signature: not a four-field envelope" and a FAIL (measured: `checkpoint-test.sh`, 2 runs over the
   evaluation environment's vectors that exit 0 with the file of 2026-11-19 and end in a FAIL with this one).
+  In the next release, 0.4.0 (the version its `CHANGELOG.md` entry and the Elixir package give), only
+  `--cosignature` is a given co-signature whatever it holds: the member beside the record in an
+  answer is read by the record format's rule ("null, empty or another type is no co-signature"), as the libraries
+  read it, so a value there that is not a four-field envelope is no co-signature and the record passes as with no
+  member (measured: `checkpoint-test.sh`, its 18 runs of such an answer end in a FAIL with the file of 0.3.0, which
+  refuses them, and pass with this one).
 
 `verifier/verify_receipt.py` and the Elixir verifier
 
@@ -425,7 +433,7 @@ Added on 2026-11-16.
 | Document on the evaluation environment's log checkpoint check | Source | Source commit | SHA-256 | Changes |
 |---|---|---|---|---|
 | `CHECKPOINTS.md` | `CHECKPOINTS.md` (requisition-aws) | the change for the next release | `ca45752f4c07f831a20615c15a7965ea9b3b6b2a6e8e1898f11b283fed9005ab` | none |
-| `verifier/CHECKPOINTS.md` | `bench/holytrinity-v2/verifier/CHECKPOINTS.md` (requisition) | the change for the next release | `03def2f471c9345c3b8cfe49d4b61f8591e45e071de49e1dbb8cae4e74697ed6` | none |
+| `verifier/CHECKPOINTS.md` | `bench/holytrinity-v2/verifier/CHECKPOINTS.md` (requisition) | the change for the next release | `118479447822d173f7f52ac041d896d37ab61f5c3964169d1026f36c22a539c7` | none |
 
 The two documents are copied unchanged, so they name places in their source trees. Here:
 
@@ -528,10 +536,10 @@ library and a command. It is not run by
 
 | Package file (its checkpoint files concern the evaluation environment's log) | Source | Source commit | SHA-256 | Changes |
 |---|---|---|---|---|
-| `elixir/sources/verify_receipt.exs` | `bench/holytrinity-v2/verifier/verify_receipt.exs` (requisition) | the change for the next release, as for the verifier above | `1aefec4760023199370750d381b84600de981117005eb6635b66e5010a0b9385` | none |
-| `elixir/sources/verify_receipt_checkpoint.exs` | `bench/holytrinity-v2/verifier/verify_receipt_checkpoint.exs` (requisition) | the change for the next release, as for the verifier above | `6171eb69134c04e903eac3b35b91cb95140b088caf7e542881a19408c75ef7c1` | none |
-| `elixir/VERDICTS.md` | `bench/holytrinity-v2/verifier/VERDICTS.md` (requisition) | the change for the next release, as for the verifier above | `c54ce7436f1503fc474aa1e98d9d22e092c47679ad0b17249ab3d11ab77787e2` | none |
-| `elixir/CHECKPOINTS.md` | `bench/holytrinity-v2/verifier/CHECKPOINTS.md` (requisition) | the change for the next release, as for the verifier above | `03def2f471c9345c3b8cfe49d4b61f8591e45e071de49e1dbb8cae4e74697ed6` | none |
+| `elixir/sources/verify_receipt.exs` | `bench/holytrinity-v2/verifier/verify_receipt.exs` (requisition) | the change for the next release, as for the verifier above | `e86e5811c2bd1cdf3b851c910d41cbf0caf5fd55873d9b1e0f7df8e33feba50d` | none |
+| `elixir/sources/verify_receipt_checkpoint.exs` | `bench/holytrinity-v2/verifier/verify_receipt_checkpoint.exs` (requisition) | the change for the next release, as for the verifier above | `f94876964d8981d5cb09785efb224942cbeb9647f48b4cc6c80666a6d1e1dfc1` | none |
+| `elixir/VERDICTS.md` | `bench/holytrinity-v2/verifier/VERDICTS.md` (requisition) | the change for the next release, as for the verifier above | `c3b20e82568d043b1b8f590d0b8cc7fb515ee3c36701c6aa36627d46a1701759` | none |
+| `elixir/CHECKPOINTS.md` | `bench/holytrinity-v2/verifier/CHECKPOINTS.md` (requisition) | the change for the next release, as for the verifier above | `118479447822d173f7f52ac041d896d37ab61f5c3964169d1026f36c22a539c7` | none |
 | `elixir/LICENSE` | this repository's `LICENSE` | | `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30` | none |
 
 `elixir/lib/verify_receipt.ex`, `elixir/lib/log_checkpoint.ex` and `elixir/lib/requisition_receipt_verifier/cli.ex`

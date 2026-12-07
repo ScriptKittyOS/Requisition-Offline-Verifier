@@ -7,8 +7,8 @@ Requisition receipt verifier. The scripts are kept unchanged in `elixir/sources/
 
 | script | SHA-256 |
 |---|---|
-| `elixir/sources/verify_receipt.exs` | `1aefec4760023199370750d381b84600de981117005eb6635b66e5010a0b9385` |
-| `elixir/sources/verify_receipt_checkpoint.exs` | `6171eb69134c04e903eac3b35b91cb95140b088caf7e542881a19408c75ef7c1` |
+| `elixir/sources/verify_receipt.exs` | `e86e5811c2bd1cdf3b851c910d41cbf0caf5fd55873d9b1e0f7df8e33feba50d` |
+| `elixir/sources/verify_receipt_checkpoint.exs` | `f94876964d8981d5cb09785efb224942cbeb9647f48b4cc6c80666a6d1e1dfc1` |
 
 | package file | made from |
 |---|---|

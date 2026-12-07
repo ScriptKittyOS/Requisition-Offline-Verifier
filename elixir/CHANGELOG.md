@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0
+
+- RECORDS OF VERSION 1. The command reads a record of version 1: signature lines of ML-DSA-87 and ECDSA P-384 (with
+  SHA-384), judged under the floor the relying party gives, `--floor nss` (an ML-DSA-87 signature decides alone) or
+  `--floor commercial` (an ML-DSA-87 and an ECDSA P-384 signature, both of which must verify). No `--floor`: usage,
+  exit 2, `floor_missing`; another value: usage, `floor_unknown`; nothing is judged. Release 0.3.0 answers usage
+  (exit 2) on a record of version 1, and on `--floor`. The new refusals and the key file of version 1 (one trust
+  root) are those of `VERDICTS.md`, the same as the kit's `verifier/verify_receipt.py`. ML-DSA-87 and P-384 are
+  checked with the runtime's `:crypto`; on an Erlang/OTP without ML-DSA-87 a verdict that needs one is usage, exit 2,
+  `mldsa87_unavailable_in_runtime`. A record of version 0 without the new flags is judged as before.
+- THE CUTOVER INSTANT. `--pq-required-from TIME` (the form `YYYY-MM-DDTHH:MM:SSZ`, a real day and time, else usage)
+  is the relying party's cutover for records of version 0: a record signed at or after it is refused, `pq_missing`,
+  unless an ML-DSA-87 co-signature that the record's signed metadata names covers the record's own signed bytes and
+  verifies under a key of the key file valid when the record was signed; `--allow-classical-only` does not lift it. A
+  record signed before the instant is judged as before. Release 0.3.0 answers usage (exit 2) on the flag.
+- CHECKPOINTS OF LOG VERSION 1. A checkpoint whose root line is the base64 of 48 bytes is one of log version 1
+  (`CHECKPOINTS.md`, "Log version 1"): an ML-DSA-87 log key in the witness policy, the note's ML-DSA-87 line over its
+  three-line text, inclusion and consistency proofs over the SHA-384 tree, a held root of that tree, and the log's key
+  change of version 1. A checkpoint of version 0 is judged as before.
+
 ## 0.3.0
 
 - On an Erlang/OTP whose OpenSSL runs in FIPS mode, which refuses Ed25519, the command answers exit 2 with the new

@@ -1,0 +1,8 @@
+# Every published version of this repository's releases, and the source each was made from.
+# version | where it is published | source commit | its tree (the Hex rows: the tree of the elixir/ folder) | how known
+0.3.0 | GitHub tag v0.3.0 (tag object e1b9f446f1324dd64d985d2f7ebc0c970dd2f2ec) and main | 0b3bf93964aaf5e445d309c5046869dce5956266 | fd95bbd8d60dc7d35d7cafff41c31bd87227b294 | the tag names the commit
+0.3.0 | Hex requisition_receipt_verifier 0.3.0 | 0b3bf93964aaf5e445d309c5046869dce5956266, folder elixir/ | 01c6df738081942d8063c86fb56384bd81a751e0 | each file of the published Hex package equals the folder's file of that name
+0.2.0 | GitHub tag v0.2.0 | 341b18782b9a49f03db4c09952c910388edb342b | fdd8941c24cd46be183788678aeb1fa565d960ee | the tag names the commit
+0.2.0 | Hex requisition_receipt_verifier 0.2.0 (retired 2026-11-30) | no public commit is known for it | a94c65b445a1c8e652e8cd2d454a28a8875a6e43 (the tree of the published package's files) | each file of the published Hex package equals the file of that name of a source no public commit holds
+0.1.0 | GitHub tag v0.1.0 | eae612665743a7dfa1f963f4d6a1bcbd0afeaf4a | 3cb8d60e25fe139af2674a077ca7dd503d886ddf | the tag names the commit
+0.1.0 | Hex requisition_receipt_verifier 0.1.0 (retired) | not traceable | not traceable | no commit is known whose files equal the published package
