@@ -38,8 +38,8 @@ table = json.load(open(os.path.join(sys.argv[1], "codes.json"), encoding="utf-8"
 codes = {r["code"]: set(r["printed_by"]) for r in table}
 readme = open(sys.argv[2], encoding="utf-8").read()
 members = {"act_hash_alg", "caller_id", "chain_scope", "decided_at", "display_projection_digest", "exec_not_after",
-           "grant_id", "leaf_hash", "not_after", "occurred_at", "previous_hash", "receipt_hash", "request_id",
-           "requisition_receipt_verifier", "signed_payload", "statement_id"}
+           "grant_id", "leaf_hash", "not_after", "occurred_at", "previous_hash", "receipt_hash", "receipt_type",
+           "request_id", "requisition_receipt_verifier", "schema_version", "signed_payload", "statement_id"}
 bad = []
 listed = {}
 for line in readme.splitlines():

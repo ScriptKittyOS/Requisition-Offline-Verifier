@@ -3,11 +3,15 @@
 # Copyright 2026 Sudo Apt Holdings LLC (Script Kitty OS & Labs)
 # Uploads the reviewed Hex package file itself to hex.pm (`POST https://hex.pm/api/publish`, the call `mix hex.publish`
 # makes after it builds a package), so the bytes published are the bytes the build job checked, not a rebuild.
-# Fails closed: exit 0 only when hex.pm answers 201 with a release (or a staged release) whose checksum is the file's
-# SHA-256. HEX_API_KEY is the environment secret of the "release" environment (a key with the publish permission for
-# this one package and api:read), readable only after the required reviewer approved the job. The key never appears
-# in a command line (where any process of the same user, process accounting and audit logs can read it): it reaches
-# curl as one line of its configuration, on curl's standard input, written by the shell's own printf.
+# Fails closed: exit 0 only when hex.pm answers 201 with a checksum that is the file's SHA-256 and a kind that says the
+# release is staged (or no kind) or published; any other kind (rejected, a kind this script does not know) fails, so
+# the GitHub release is not created over it. hex.pm holds a release published with an API key as STAGED: it is not in
+# the registry until the package's owner approves it on hex.pm (Staged releases), and the PASS line says so, beside
+# the kind hex.pm answered (RELEASING.md section 4). HEX_API_KEY is the environment secret of the
+# "release" environment (a key with the publish permission for this one package and api:read), readable only after
+# the required reviewer approved the job. The key never appears in a command line (which process accounting and audit
+# logs record): it reaches curl as one line of its configuration, on curl's standard input, written by the shell's
+# own printf. Like every secret a step's environment holds, it is in the environment of that step's processes.
 # Usage: hex-publish.sh PACKAGE_TAR
 set -euo pipefail
 [ "$#" = 1 ] || { echo "usage: hex-publish.sh PACKAGE_TAR" >&2; exit 2; }
@@ -37,6 +41,16 @@ checksum = body.get("checksum") or (body.get("release") or {}).get("checksum")
 if checksum != sha:
     print(f"hex-publish: FAIL: hex.pm names checksum {checksum!r}, the reviewed file is {sha}")
     sys.exit(1)
-kind = body.get("kind") or "release"
-print(f"hex-publish: PASS: hex.pm accepted it ({kind}), checksum {checksum} (the reviewed file's SHA-256)")
+kind = body.get("kind") or (body.get("release") or {}).get("kind")
+answered = "kind=%r" % kind if kind is not None else "kind=none"
+if kind == "published":
+    print(f"hex-publish: PASS: hex.pm accepted it (hex.pm answered {answered}), in the registry, checksum {checksum} (the "
+          "reviewed file's SHA-256)")
+elif kind in (None, "staged"):
+    print(f"hex-publish: PASS: hex.pm accepted it (hex.pm answered {answered}), checksum {checksum} (the reviewed file's "
+          "SHA-256); staged: approve it on hex.pm (Staged releases) before it is in the registry")
+else:
+    print(f"hex-publish: FAIL: hex.pm answered {answered}, neither staged nor published: the release is not taken as "
+          "accepted")
+    sys.exit(1)
 PY

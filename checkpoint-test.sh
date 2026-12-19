@@ -26,6 +26,10 @@
 # Usage: sh checkpoint-test.sh        Exit status 0 only if every case gets its expected answer.
 set -u
 cd "$(dirname "$0")" || exit 2
+# The log key chain over key changes that form a cycle (generated keys; a chain that never ends fails the run).
+python3 -B -I verifier/key_chain_test.py || exit 1
+# The vendored ML-DSA file beside a verifier is read only when it is a regular file (a pipe or a link there is refused, at once).
+python3 -B -I verifier/vendored_loader_test.py || exit 1
 exec python3 -I -c '
 import json, os, subprocess, sys, tempfile
 

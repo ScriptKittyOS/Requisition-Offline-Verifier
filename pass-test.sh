@@ -100,5 +100,54 @@ if [ "$got_status" != 0 ] && [ "$(after_sentence "$work/output.txt")" = "NO SENT
 then echo "ok          one word changed in the signed payload of the decision: no pass, and no sentence"
 else echo "UNEXPECTED  one word changed in the signed payload of the decision -> exit $got_status"; bad=1; fi
 
+# THE INSTANT OF VERIFICATION IS NAMED: a record of version 1 the issuing system wrote (conformance/cases/m-nss/, a
+# statement under the floor nss), under its key file with the key's signing ending on 2027-06-01 and its verification
+# on 2028-01-01, so the verdict depends on the instant the key rule is judged at. Every pass and every key rule
+# refusal names that instant and where it came from (--at, or this machine's clock). A pass never says that no time
+# was compared: given --at, the statement's own window is compared at that instant; with no --at, the pass says that
+# no execution window was compared.
+v1=$here/conformance/cases/m-nss
+python3 -I -c 'import json, sys
+keys = json.load(open(sys.argv[1]))
+for entry in keys["entries"]:
+    entry["sign_until"], entry["verify_until"] = "2027-06-01T00:00:00Z", "2028-01-01T00:00:00Z"
+json.dump(keys, open(sys.argv[2], "w"))' "$v1/keys.json" "$work/keys-v1.json" || exit 2
+v1_case() {  # $1 = name, $2 = key file, $3 = expected exit status, $4 = a pattern a line must match, $5 = the window
+  # line a pass must print (fixed text), the rest = flags
+  name=$1; keys=$2; want_status=$3; want_line=$4; want_window=$5; shift 5
+  python3 -I "$here/verifier/verify_receipt.py" --receipt "$v1/records/statement.json" --registry "$keys" \
+    --floor nss "$@" > "$work/output.txt" 2>&1; got_status=$?
+  if [ "$got_status" = "$want_status" ] && grep -q -E "$want_line" "$work/output.txt" \
+      && { [ "$want_status" != 0 ] || { grep -q -x -F "$want_window" "$work/output.txt" \
+           && ! grep -q -F "No time was compared" "$work/output.txt"; }; }
+  then echo "ok          $name"
+  else echo "UNEXPECTED  $name -> exit $got_status (expected $want_status):"; cat "$work/output.txt"; bad=1; fi
+}
+# the end of the statement's own window: its signed `exp`, read from the record (so a record written again names its own)
+window_end=$(python3 -I -c 'import json, re, sys
+signed = json.load(open(sys.argv[1]))["signed_payload"]
+print(re.search(r"\"exp\":\"([^\"]+)\"", signed if isinstance(signed, str) else json.dumps(signed)).group(1))' "$v1/records/statement.json") || exit 2
+v1_case "a record of version 1 before its key's verification ends: the pass names the instant given" \
+  "$work/keys-v1.json" 0 '^key rule judged at 2027-01-01T00:00:00Z \(from --at\)' \
+  "At 2027-01-01T00:00:00Z the window was closed (it ended at $window_end)." --at 2027-01-01T00:00:00Z
+v1_case "a record of version 1 after its key's verification ends: the refusal names the instant given" \
+  "$work/keys-v1.json" 5 'key rule judged at 2029-01-01T00:00:00Z \(from --at\)' "" --at 2029-01-01T00:00:00Z
+v1_case "a record of version 1 with no time given: the pass names this machine's clock" \
+  "$v1/keys.json" 0 '^key rule judged at [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z \(from this machine.s clock\)' \
+  "No execution window was compared."
+# lab-verify's "signed verdict" line names a verdict for a decision of version 1 only: the window ledger's refusal signs
+# the verdict refuse, which allows or denies no act, and its line says it is not a decision.
+act=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["act_hash"])' "$v1/world.json") || exit 2
+lab_case() {  # $1 = name, $2 = record, $3 = the line expected
+  python3 -I "$here/verifier/lab-verify" --receipt "$v1/records/$2.json" --registry "$v1/keys.json" --floor nss \
+    --act-hash "$act" > "$work/output.txt" 2>&1; got_status=$?
+  if [ "$got_status" = 0 ] && grep -q -x -F "$3" "$work/output.txt"; then echo "ok          $1"
+  else echo "UNEXPECTED  $1 -> exit $got_status:"; cat "$work/output.txt"; bad=1; fi
+}
+lab_case "the window ledger's refusal of version 1: lab-verify names no verdict" refusal \
+  "signed verdict: none (a requisition.refusal.v1, not a decision)"
+lab_case "an allow decision of version 1: lab-verify names its verdict" decision_allow \
+  "signed verdict: allow (the record's own; the exit code does not tell an allow from a deny)"
+
 if [ "$bad" -eq 0 ]; then echo "RESULT: PASS (every case as expected)"; else echo "RESULT: FAIL (at least one case was not as expected)"; fi
 exit "$bad"

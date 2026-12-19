@@ -23,7 +23,7 @@ https://github.com/erlang/otp/issues/12305.
 
 ```elixir
 # mix.exs
-{:requisition_receipt_verifier, "== 0.4.1", runtime: false}
+{:requisition_receipt_verifier, "== 0.5.0", runtime: false}
 ```
 
 ```sh

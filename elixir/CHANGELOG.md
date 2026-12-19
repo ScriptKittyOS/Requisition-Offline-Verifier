@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.5.0
+
+- The log checkpoint of a record of version 1, in the evaluation environment. The command judges the flags of the
+  evaluation environment's log checkpoint (`--checkpoint` and the others) for a record of version 1 once the record
+  has passed under its floor, as for a record of version 0. Its leaf in the evaluation environment's log is the 48
+  bytes of its `receipt_hash`, which must be the SHA-384 of its signed bytes, else `checkpoint_leaf_malformed`.
+  Before, those flags with a record of version 1 were a usage error, exit 2. `--key-transition` also reads a key
+  change record of the evaluation environment's log in the form of version 1 (signed `receipt_type`
+  `requisition.log.key_transition.v1`): the old key's endorsement is over that type. A witness policy for the
+  evaluation environment's log that does not read is a usage error, exit 2, before the record of version 1 is judged.
+  A record of version 0, and a key change record of version 0, are judged as before.
+- A SIGNATURE LINE IS CLOSED TOO. A record of version 1 whose signature line holds a member besides `key_id`,
+  `algorithm` and `signature`, or two lines of one `key_id` and `algorithm` (a repeated line included), is
+  `envelope_malformed`. Before, such a record passed: the member rode with the record unsigned.
+- THE LOG'S KEY CHANGES (`CHECKPOINTS.md`, "Key changes"). `--key-transition` also takes the log's list of
+  its key changes (a JSON array). A log key has one successor: two changes from one key are `checkpoint_key_fork`; the
+  changes are followed from the key you start from and only the last key of the chain signs the checkpoint, a key the
+  chain replaced signs nothing (`checkpoint_no_trusted_signature`). A held-state file now also names `log_keys`, the
+  SHA-384 of the log key(s) that signed the checkpoint it holds (every pass prints and writes them): when it does, the
+  chain starts from those keys and the witness policy's log keys are not read, so a refreshed pin list does not change
+  the log's key without the log's own endorsed key change. A held-state file without `log_keys` is read as before. The
+  pass line `signed by the log key <name>+<id>` gains `, public key SHA-384 <hex>`, and a file written by a pass
+  gains the member: a tool that compares the held-state file's bytes sees it.
+- THE ENVELOPE OF VERSION 1 IS CLOSED. The command refuses a record of version 1 with any member beside
+  `signed_payload`, `receipt_hash` and `signatures` (`envelope_malformed`, exit 1); before, a record that displayed a
+  `verdict`, kind, status or sequence of its own beside its signed bytes passed, and only a member `signature` or
+  `key_id` of version 0 was refused. A record as the issuing system writes it carries only the three.
+- THE FAMILY AND THE AUTHORITY GROUP ARE HELD. For a record of version 1 whose signed `receipt_type` is of the
+  `requisition.` namespace, the command now holds the two rules the kit's `lab-verify` holds, after the signatures:
+  outside the family, `lab_record_family_unsupported` (exit 5, not judged); an authority group the record format
+  refuses, `lab_authority_group_inconsistent` (exit 1). A `receipt_type` that is not text is outside the family. A
+  `receipt_type` of another namespace is judged on its signatures alone, as before, and its pass now says that no
+  family or authority group rule was judged. Releases 0.4.0 and 0.4.1 pass such records: a pass of theirs judges the
+  signatures and the key rule only.
+- A VERDICT IS SIGNED BY ITS KIND ONLY. The authority group rule refuses a member `verdict` that the record's kind
+  does not sign: a decision signs `allow` or `deny`, a refusal `refuse`, and no other kind signs one
+  (`lab_authority_group_inconsistent`).
+- THE INSTANT OF VERIFICATION IS NAMED. A record of version 1's verdict depends on the instant its key rule is judged
+  at (`key_verification_ended`): every pass and every key rule refusal names it, `key rule judged at <instant> (from
+  --at)` or `(from this machine's clock)`, and a pass's window line says `No execution window was compared` where it
+  said `No time was compared`. No exit changed.
+- A statement of record version 1 (signed `receipt_type` `requisition.statement.v1`) is reported as a statement after a
+  pass: "This statement was valid until" its `exp`, and with `--at` whether its window was open, as for a lab
+  statement. Before, the pass said the record carries no execution window. No verdict and no exit changed.
+- The header of the two source scripts names a Requisition authority receipt (a comment; `SOURCES.md` gives the new
+  digests).
+
 ## 0.4.1
 
 - The package description and the README's opening name what 0.4.0 checks: records of version 1 (ML-DSA-87 and ECDSA

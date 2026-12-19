@@ -94,6 +94,8 @@ WORKFLOW = re.compile("|".join([
     r"HAND" + r"BACK", r"OWNER" + r"-GOS", r"RULES" + r"\.md", r"\bW1" + r"-[0-9]", r"GAP" + r"-[A-Z]+-[0-9]",
     r"\bREQ" + r"-[0-9]+", r"\bPLAT" + r"-[0-9]+", r"\bSCR" + r"-[0-9]+", r"\bG" + r"-[0-9]+", r"\bD" + r"-[0-9]+",
     r"(?i:\blan" + r"d(?:ing|ed)\b)", r"(?i:\bser" + r"ies\b)",
+    # a numbered round of the work, a shape named after the one who reviewed it, a vector by the specification's own number
+    r"(?i:\bro" + r"und[- ][0-9]+\b)", r"(?i:review" + r"er's)", r"\bV-[0-9]+" + r"-[0-9]+\b",
 ]))
 SECRET_SHAPE = re.compile("sk_li" + "ve_[0-9A-Za-z]{8,}|(?<![0-9A-Z])A[KS]" + "IA[0-9A-Z]{16}(?![0-9A-Z])|"
                           "gh[pousr]" + "_[0-9A-Za-z]{20,}|xo" + "x[abprs]-[0-9A-Za-z-]{8,}")
@@ -117,6 +119,12 @@ KEPT_PATHS = {
     "li" + "b/libbotan-3.a": "a file of a Botan install folder (interop/verifiers/botan/compile.sh)",
     "li" + "b/libcrypto.a": "a file of an AWS-LC install folder (interop/verifiers/aws-lc/compile.sh)",
     "li" + "b/libwolfssl.a": "a file of a wolfSSL install folder (interop/verifiers/wolfssl/compile.sh)",
+    ".gith" + "ub/release/install-node.sh": "a file of the public requisition-ts release; the workflow judge, one file in the three release repositories, names it",
+    ".gith" + "ub/release/install-npm.sh": "a file of the public requisition-ts release; the workflow judge, one file in the three release repositories, names it",
+    ".gith" + "ub/release/verify_release_sums.py": "a file of the public requisition-aws or requisition-ts release; the workflow judge, one file in the three release repositories, names it",
+    ".gith" + "ub/release/verify-release-sums.mjs": "a file of the public requisition-aws or requisition-ts release; the workflow judge, one file in the three release repositories, names it",
+    ".gith" + "ub/release/checker-deps/package.json": "a file of the public requisition-ts release; the workflow judge, one file in the three release repositories, names it",
+    ".gith" + "ub/release/checker-deps/package-lock.json": "a file of the public requisition-ts release; the workflow judge, one file in the three release repositories, names it",
     "/usr/bi" + "n/env": "the system's env, in the first line of a program",
     "/bi" + "n/sh": "the system's shell, in the first line of a script",
     "$WORK/go/bi" + "n/go": "the Go tool of a Go install folder the reader makes (interop/verifiers/go-crypto-mldsa/)",
@@ -615,6 +623,10 @@ def planted_problems():
         (workflow("the fix ser" + "ies"), 1), (workflow("G" + "-302"), 1), (workflow("SC" + "R-1500"), 1),
         (workflow("PL" + "AT-083"), 1), (workflow("see D" + "-29"), 1), (workflow("G" + "-7"), 1),
         (workflow("an island, a serious error, ML-DSA-87, RFC-8785, SHA-256, ID-1"), 0),
+        (workflow("(added 2026-12-03, ro" + "und 2)"), 1), (workflow("Ro" + "und 3: the raw form"), 1),
+        (workflow("The ro" + "und-2 review: the forms"), 1), (workflow("(the ro" + "und-3 case)"), 1),
+        (workflow("The review" + "er's shape"), 1), (workflow("vectors V-8" + "-72 to V-8" + "-92"), 1),
+        (workflow("around 2 of them, the reviewer approves"), 0),
         # a reference number is reported wherever it is not the signed label itself, or the page's quotation of it
         (workflow("see G" + "-301 for the rule"), 1), (workflow("hands: " + label), 1),
         (workflow(without_signed_labels(record)), 0), (workflow(without_signed_labels(record_and_note)), 1),

@@ -1,5 +1,7 @@
-# Every published version of this repository's releases, and the source each was made from.
+# Every version published before the release that carries this file, and the source each was made from. A tree cannot name its own commit, so each release adds its own rows to the next one.
 # version | where it is published | source commit | its tree (the Hex rows: the tree of the elixir/ folder) | how known
+0.4.1 | GitHub tag v0.4.1 (tag object f6408f9200f8d838cbc32aa61b92cf816f774b05) and main | 47698d0e3b7e93c6b52925da85bea8fc9ade7636 | 38304388964322f3b4be9ce422688d7ec0375d8d | the tag names the commit
+0.4.1 | Hex requisition_receipt_verifier 0.4.1 | 47698d0e3b7e93c6b52925da85bea8fc9ade7636, folder elixir/ | 50576372c0c0ba55055b95e5ff42785bee6e3965 | each file of the published Hex package equals the folder's file of that name
 0.4.0 | GitHub tag v0.4.0 (tag object 47de34b6aa21b0ec4889f682358e888048828f7e) and main | de227084f4957cb9d49ef101ff952000fe768540 | b458c401f90353e2ddedca3c5b383faf93a5f249 | the tag names the commit
 0.4.0 | Hex requisition_receipt_verifier 0.4.0 | de227084f4957cb9d49ef101ff952000fe768540, folder elixir/ | 5896c80b07c918b00fe34010ecad2eb385154d3f | each file of the published Hex package equals the folder's file of that name
 0.3.0 | GitHub tag v0.3.0 (tag object e1b9f446f1324dd64d985d2f7ebc0c970dd2f2ec) and main | 0b3bf93964aaf5e445d309c5046869dce5956266 | fd95bbd8d60dc7d35d7cafff41c31bd87227b294 | the tag names the commit

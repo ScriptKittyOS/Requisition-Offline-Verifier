@@ -13,7 +13,7 @@ they are read by `interop/build-cases.py`.
   `signatureInterface` `external`, `preHash` `pure`, `externalMu` false (tgId 5, tcIds 61-75: 3 valid,
   12 invalid: modified message, commitment, hint, z), the form the record's ML-DSA-87 signatures use and
   `verifier/vendor/mldsa.py` exposes; dropped each test's `sk` (the verifier never needs a private key). Every other
-  member is as published. File sha256 after the change:
+  member is as published. File sha256 after the change (`acvp_sigver_mldsa87_pure_external.json`):
   `768460682c2d81e101eeeefac12a0cfdb5d4712e0f718c2212bcfdf0a4a90522`.
 - Not carried, with the reason: tgId 6 (HashML-DSA pre-hash: not the form the record uses), tgId 11
   (external mu) and tgId 12 (internal interface): the vendored module's public API takes a message and

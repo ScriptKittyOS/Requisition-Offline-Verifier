@@ -1,5 +1,111 @@
 # Changelog
 
+## 0.5.0
+
+- The conformance corpus holds 2,744 cases (`conformance/`): the 2,369 of 0.4.1 with their expected answers
+  unchanged, and 375 rows over records of version 1 and a log that the issuing system itself wrote and signed
+  (`conformance/README.md`, "Minted records"), in five new classes: `LK` (the log's key changes and the held log keys, below), `V1C` (the seats of an account chain are bound to
+  the record that names them: `seat_record_unbound` and `authority_group_mismatch`, the chain verifier's two new codes;
+  a chain row names its key file of version 1 as the input `registry_v1`), `V1D` (the envelope of version 1 is closed: a
+  member beside `signed_payload`, `receipt_hash` and `signatures` is `envelope_malformed`), `V1F` (the family and the
+  authority group, held by the receipt verifiers too) and `V1W` (a record file that holds two record forms is a usage
+  error, `record_form_ambiguous`). The code table names `receipt` beside `lab_record_family_unsupported` and
+  `lab_authority_group_inconsistent`. The records the rows of class `V1` sign now name a `receipt_type` of the
+  corpus's own namespace (`conformance.record.v1`), so the receipt verifiers judge their signatures alone; their
+  expected answers are unchanged. Their signed bytes changed with that member, so every synthetic record of class
+  `V1` (the folders `conformance/cases/v1-*`) has a new `receipt_hash` and new signatures: a consumer that compares
+  those records by hash sees all of them change.
+- A SIGNATURE LINE IS CLOSED TOO. A record of version 1 whose signature line holds a member besides `key_id`,
+  `algorithm` and `signature`, or two lines of one `key_id` and `algorithm` (a repeated line included), is
+  `envelope_malformed` in `verify_receipt.py`, the Hex package, requisition-aws's chain verifier and requisition-ts.
+  Before, such a record passed: the member rode with the record unsigned. Rows of class `V1D` hold it; class `V1W`
+  gains the record file forms the offline verifier's own branches read (an envelope without `receipt_hash` that holds
+  a record, a record of version 1 under `receipt`).
+- THE LOG'S KEY CHANGES (`verifier/CHECKPOINTS.md`, "Key changes"; class `LK`). `--key-transition` also takes the log's list of
+  its key changes (a JSON array). A log key has one successor: two changes from one key are `checkpoint_key_fork`; the
+  changes are followed from the key you start from and only the last key of the chain signs the checkpoint, a key the
+  chain replaced signs nothing (`checkpoint_no_trusted_signature`). A held-state file now also names `log_keys`, the
+  SHA-384 of the log key(s) that signed the checkpoint it holds (every pass prints and writes them): when it does, the
+  chain starts from those keys and the witness policy's log keys are not read, so a refreshed pin list does not change
+  the log's key without the log's own endorsed key change. A held-state file without `log_keys` is read as before. The
+  pass line `signed by the log key <name>+<id>` gains `, public key SHA-384 <hex>`, and a file written by a pass
+  gains the member: a tool that compares the held-state file's bytes sees it.
+- THE ENVELOPE OF VERSION 1 IS CLOSED. `verifier/verify_receipt.py` and the Hex package refuse a record of version 1
+  with any member beside `signed_payload`, `receipt_hash` and `signatures` (`envelope_malformed`, exit 1); before, a
+  record that displayed a `verdict`, kind, status or sequence of its own beside its signed bytes passed, and only a
+  member `signature` or `key_id` of version 0 was refused. `lab-verify` and `verify_offline.py` give the same answer
+  (they run the receipt verifier). A record as the issuing system writes it carries only the three.
+- THE RECEIPT VERIFIERS HOLD THE FAMILY AND THE AUTHORITY GROUP. For a record of version 1 whose signed `receipt_type`
+  is of the `requisition.` namespace, `verifier/verify_receipt.py` and the Hex package now hold the two rules
+  `lab-verify` holds, after the signatures: outside the family, `lab_record_family_unsupported` (exit 5, not judged);
+  an authority group the record format refuses, `lab_authority_group_inconsistent` (exit 1). A `receipt_type` that is
+  not text is outside the family. A `receipt_type` of another namespace is judged on its signatures alone, as before,
+  and its pass now says that no family or authority group rule was judged. Releases 0.4.0 and 0.4.1 pass such records:
+  a pass of theirs judges the signatures and the key rule only.
+- A VERDICT IS SIGNED BY ITS KIND ONLY. The authority group rule (the receipt verifiers and `lab-verify`) refuses a
+  member `verdict` that the record's kind does not sign: a decision signs `allow` or `deny`, a refusal `refuse`, and no
+  other kind signs one (`lab_authority_group_inconsistent`). Before, `lab-verify` judged the verdict of a statement and
+  a decision only, so a refusal or an outcome that signed `allow` passed. `lab-verify` prints `signed verdict:` with
+  the verdict for a decision only; for any other record of version 1 it prints that the record is not a decision.
+- THE INSTANT OF VERIFICATION IS NAMED. A record of version 1's verdict depends on the instant its key rule is judged
+  at (`key_verification_ended`): every pass and every key rule refusal of the receipt verifiers names it, `key rule
+  judged at <instant> (from --at)` or `(from this machine's clock)`, and a pass's window line says `No execution
+  window was compared` where it said `No time was compared`. README.md no longer says the exit never depends on
+  `--at` for such a record. No exit changed. `pass-test.sh` (the Python receipt verifier, and `lab-verify`'s `signed
+  verdict:` line) and `elixir/test/v1_instant_test.exs` (the Hex package) check it on a record the issuing system wrote.
+- ONE RECORD FILE, ONE RECORD. `verify_offline.py` reads a record file by one rule (`record_in_file`): a file that is
+  itself a record (a record of version 1, an envelope, an AgentReceipt form) and holds another record form under
+  `decision`, `statement`, `record` or `receipt` is a usage error, `record_form_ambiguous` (exit 2); before, it read
+  the outer record of version 1 and judged it while the libraries read the inner one. A file that is no record form is
+  read through the one record it holds there, two being `record_form_ambiguous`, as before.
+  The code table's row `record_form_ambiguous` names the record file readers of requisition-aws (`aws_lib`) and
+  requisition-ts (`ts_lib`) beside `verify_offline.py`: they read a record file by the same rule.
+- The hex.pm publish step's PASS line says the release is staged and must be approved on hex.pm before it is in the
+  registry; RELEASING.md names the approval step.
+- `elixir/.formatter.exs` (120 columns): `mix format --check-formatted` passes on the package's own code.
+- The receipt verifiers' header names a Requisition authority receipt (a comment; new byte copies and digests).
+- RELEASING.md: the AWS sign-in and the release key are checked before the tag is made.
+- A statement of record version 1 (signed `receipt_type` `requisition.statement.v1`) is reported as a statement after a
+  pass: "This statement was valid until" its `exp`, and with `--at` whether its window was open, as for a lab
+  statement. Before, the pass said the record carries no execution window. No verdict and no exit changed
+  (`verify_receipt.py`, the Elixir verifier, and the same text block in `lab-verify` and `verify_offline.py`).
+- The log checkpoint of a record of version 1, in the evaluation environment. `verifier/verify_receipt.py` and the
+  Hex package judge the flags of the evaluation environment's log checkpoint (`--checkpoint` and the others) for a
+  record of version 1 once the record has passed under its floor, as for a record of version 0. Its leaf in the
+  evaluation environment's log is the 48 bytes of its `receipt_hash`, which must be the SHA-384 of its signed bytes,
+  else `checkpoint_leaf_malformed`. Before, those flags with a record of version 1 were a usage error, exit 2.
+  `--key-transition` also reads a key change record of the evaluation environment's log in the form of version 1
+  (signed `receipt_type` `requisition.log.key_transition.v1`): the old key's endorsement is over that type. A witness
+  policy for the evaluation environment's log that does not read is a usage error, exit 2, before the record of
+  version 1 is judged. A record of version 0, and a key change record of version 0, are judged as before.
+- RECORDS OF VERSION 1 IN `lab-verify` AND `verify_offline.py`. `lab-verify --floor nss|commercial` judges a record of
+  version 1 by `verify_receipt.py` (its answer passed through unchanged unless it passes), then reads its signed bytes
+  and holds them to two rules: the family of version 1 (the signed `schema_version` `requisition.receipt.v1`, a
+  `receipt_type` of the closed list of the twelve record kinds of version 1, the profile `production`; else
+  `lab_record_family_unsupported`, exit 5) and the authority group of the record format (the statement and the allow
+  decision carry the whole group and meet its consistency table, any other record and a deny decision carry none of
+  it, no record carries `hands_evidence`; else `lab_authority_group_inconsistent`, exit 1, a new row of
+  `conformance/codes.json`). It then checks the act against `--act-hash`: a pass is exit 0, `verdict_code:
+  lab_v1_verified`, a new row, and prints the hands and the verdict the record signs; a record that binds no act (the
+  approval, the enrolment record) answers `lab_act_hash_absent`, exit 1, as its record of version 0 does.
+  `verify_offline.py --floor` binds a record of version 1 to the arguments (the approval and the enrolment record:
+  `act_hash_mismatch`, exit 1) and passes it only on `lab_v1_verified`; any other answer of `lab-verify` is FAIL, exit
+  3, with its code. `--accept-signer` and the log checkpoint's flags with a record of version 1 are usage (exit 2),
+  and so is `--floor` with a record of version 0. No answer to a record of version 0 changed.
+- The code table (`conformance/codes.json`) also gains `record_version_downgrade`, `occurred_at_backwards`,
+  `seat_record_version_0`, `seat_record_absent` and `seat_record_shared`, printed by requisition-aws's chain check, and
+  names `chain` and `ts_lib` beside the codes of version 1 they now print; the two codes of the family and the
+  authority group name `chain` and `ts_lib` too, which hold the same rules.
+
+- Every key of the conformance corpus's key files is one that `conformance/tools/build.py` derives from the corpus's published seed: the records of the 375 rows over records of version 1 and a log are the issuing system's output signed under the development keys the seed gives (`lab-dev-ed25519`, `lab-dev-mldsa87`) and under fresh log keys, and `conformance/tools/check_lab_keys.py` refuses a key file with any other entry (over the corpus's 3 key files, 6 entries, 0 not derived). The rows keep their ids and their expected answers; only the held states the log rows write changed, as the log key's digest did.
+
+- `verifier/verify_receipt.py` and `verifier/verify_offline.py` open the vendored ML-DSA file (`verifier/vendor/mldsa.py`) without following a link and without waiting, and read it (at most 1 MiB + 1) only when it is a regular file; a pipe or a link at its name is refused at once ("not a readable regular file"), where a pipe made them wait for ever. `verifier/lab-verify` does the same for that file and reads the `verify_receipt.py` it pins only when it is a regular file: a pipe, a device or a folder at that name is absent, never a wait.
+- Checks run before and during a release: `tools/check-kit-archive.py` compares a kit archive with the tree of its tag;
+  `.github/release/check_workflow.py` judges the release workflow before the publish job runs anything the tag chooses,
+  and the workflow gains the `judge` job that runs it; `tools/check-doc-claims.py` checks that the documents agree with
+  the files that decide what they state, and the release workflow runs it with the kit's other checks.
+- Community documents: `SECURITY.md` gains the section "Reporting a vulnerability" (a private report, what to include, the time to a first answer, which versions get fixes), and the repository gains `CONTRIBUTING.md` and `GOVERNANCE.md`.
+
 ## 0.4.1
 
 - The package description and the README's opening name what 0.4.0 checks: records of version 1 (ML-DSA-87 and ECDSA
@@ -47,7 +153,7 @@ co-signature). Changes a caller can see:
   ML-DSA-87 signature of its tag statement (`RELEASE-TAG.json`, a git note; the statement binds the tag object, the
   commit, the tree and `tree_sha384`, the SHA-384 of every file's bytes), checked before its OpenPGP signature. The
   release key file is of version 2 (release, retired, standby and test keys: a retired key verifies only the digest
-  lists it signed, a standby key signs nothing); `RELEASE-SHA384SUMS` beside `RELEASE-SHA256SUMS`; a key transition
+  lists it signed, a standby key signs only a revocation of the release key); `RELEASE-SHA384SUMS` beside `RELEASE-SHA256SUMS`; a key transition
   statement signed by the retired key names the new one. The OpenPGP check reads ECDSA P-384 keys beside Ed25519, key
   sets, expiry and several retired tag keys, and refuses a NUL byte in `RELEASE-SIGNERS` or the transition statement.
   Both tag checks refuse a repository with a ref under `refs/replace/`, a grafts file or a shallow history.

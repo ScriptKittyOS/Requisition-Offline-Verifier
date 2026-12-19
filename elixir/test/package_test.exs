@@ -9,8 +9,8 @@ defmodule RequisitionReceiptVerifier.PackageTest do
   # the two scripts after the changes for the next release (PROVENANCE.md, "Changes to the verifier for the next
   # release"), which follow those of 2026-11-19
   @sources %{
-    "sources/verify_receipt.exs" => "e86e5811c2bd1cdf3b851c910d41cbf0caf5fd55873d9b1e0f7df8e33feba50d",
-    "sources/verify_receipt_checkpoint.exs" => "f94876964d8981d5cb09785efb224942cbeb9647f48b4cc6c80666a6d1e1dfc1"
+    "sources/verify_receipt.exs" => "04e9dbf1c3c9ca06044b756fa35b4a517ba3e689574ae39ba09a27047b931943",
+    "sources/verify_receipt_checkpoint.exs" => "8457d9fb9dc8ec99ca570966a0d7bfb85532a6d30065a10b1a0a7f7975809254"
   }
   @apache "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
   @spdx "# SPDX-License-Identifier: Apache-2.0"
@@ -29,11 +29,15 @@ defmodule RequisitionReceiptVerifier.PackageTest do
 
   test "every module of the package is under RequisitionReceiptVerifier (or its Mix task)" do
     {:ok, modules} = :application.get_key(:requisition_receipt_verifier, :modules)
+
     outside =
-      for m <- modules, name = inspect(m),
+      for m <- modules,
+          name = inspect(m),
           not String.starts_with?(name, ["RequisitionReceiptVerifier.", "Mix.Tasks.RequisitionReceiptVerifier."]),
           do: name
+
     assert outside == []
+
     assert Enum.sort(Enum.map(modules, &inspect/1)) ==
              Enum.sort(
                Map.values(@mapping) ++
@@ -48,6 +52,7 @@ defmodule RequisitionReceiptVerifier.PackageTest do
 
   test "the derivation renames exactly the scripts' three modules, and README.md and SOURCES.md state the mapping" do
     assert Derive.mapping() == @mapping
+
     for doc <- ["README.md", "SOURCES.md"], {script, package} <- @mapping do
       assert File.read!(Path.join(@root, doc)) =~ "| `#{script}` | `#{package}` |", "#{doc} lacks #{script}"
     end
@@ -65,7 +70,9 @@ defmodule RequisitionReceiptVerifier.PackageTest do
 
   test "lib/ holds the derived files and the Mix task, nothing else" do
     files = Path.wildcard(Path.join(@root, "lib/**/*.ex")) |> Enum.map(&Path.relative_to(&1, @root)) |> Enum.sort()
-    assert files == Enum.sort(Map.keys(Derive.outputs(@root)) ++ ["lib/mix/tasks/requisition_receipt_verifier.verify.ex"])
+
+    assert files ==
+             Enum.sort(Map.keys(Derive.outputs(@root)) ++ ["lib/mix/tasks/requisition_receipt_verifier.verify.ex"])
   end
 
   test "every Elixir file of the package starts with the licence header" do
@@ -77,11 +84,19 @@ defmodule RequisitionReceiptVerifier.PackageTest do
 
   test "Apache-2.0, the NOTICE, no dependency, and the files the package ships" do
     assert sha("LICENSE") == @apache
-    assert "Copyright 2026 Sudo Apt Holdings LLC (Script Kitty OS & Labs)" in String.split(File.read!(Path.join(@root, "NOTICE")), "\n")
+
+    assert "Copyright 2026 Sudo Apt Holdings LLC (Script Kitty OS & Labs)" in String.split(
+             File.read!(Path.join(@root, "NOTICE")),
+             "\n"
+           )
+
     config = Mix.Project.config()
     assert config[:deps] == []
     assert config[:package][:licenses] == ["Apache-2.0"]
-    assert config[:package][:files] == ~w(lib mix.exs README.md SOURCES.md LICENSE NOTICE VERDICTS.md CHECKPOINTS.md CHANGELOG.md)
+
+    assert config[:package][:files] ==
+             ~w(lib mix.exs README.md SOURCES.md LICENSE NOTICE VERDICTS.md CHECKPOINTS.md CHANGELOG.md)
+
     assert config[:escript][:main_module] == RequisitionReceiptVerifier.CLI
   end
 end

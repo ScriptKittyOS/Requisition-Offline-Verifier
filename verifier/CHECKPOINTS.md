@@ -19,8 +19,9 @@ The checks run only after the record's own signature verified. In this order:
    policy does not name is ignored, and a line of a key it names that does not verify refuses the checkpoint. The
    record's leaf must then be included under the checkpoint's root by the RFC 9162 inclusion proof given. The leaf
    is `"requisition.lab.log.leaf.v1\n" || u32be(|P|) || P || u16be(|S|) || S || u16be(|C|) || C`, where P is the
-   signed bytes, S the signature and C the co-signature (empty when there is none). Leaf and node hashes are
-   RFC 9162's, with SHA-256.
+   signed bytes, S the signature and C the co-signature (empty when there is none). The leaf of a record of version 1
+   (`signed_payload`, `receipt_hash`, `signatures`) is the 48 bytes of its SHA-384 receipt hash, which must be the
+   SHA-384 of its signed bytes. Leaf and node hashes are RFC 9162's, with SHA-256.
 2. **Consistency with the tree you hold.** If the checkpoint is larger than the tree size you hold, the RFC 9162
    consistency proof given must show that the checkpoint's tree extends your tree (your size and root).
 3. **Not older than the tree you hold.** A checkpoint smaller than the tree size you hold is refused. One of the same
@@ -54,10 +55,11 @@ Yours, the relying party's, never taken from the bundle under test:
   a decimal from 1 to the number of its members, written with no sign and no leading zero (`+2` and `02` are usage
   errors). How the file is read, and what makes it a usage error (exit 2), is the next section.
 - `--held-size N --held-root ROOT`: the largest tree size you hold and its base64 SHA-256 root.
-- `--held-state FILE`: instead of the two flags, a file you keep, `{"origin": ..., "root": ..., "size": ...}`. An
-  absent file means nothing is held, and the output says so.
-- `--write-held-state`: after a full pass, write the checkpoint's origin, size and root to the `--held-state` file,
-  if its size is larger than the held size. Never written otherwise, and never lowered. Only the outermost tool of a
+- `--held-state FILE`: instead of the two flags, a file you keep, `{"log_keys": [...], "origin": ..., "root": ...,
+  "size": ...}`. `log_keys` names the log keys that signed the checkpoint you hold (below, "The held log keys"); a
+  file without it names none. An absent file means nothing is held, and the output says so.
+- `--write-held-state`: after a full pass, write the checkpoint's origin, size, root and log keys to the
+  `--held-state` file, if its size is larger than the held size. Never written otherwise, and never lowered. Only the outermost tool of a
   run writes it: `bin/lab-verify` and `verify_offline.py` never hand the flag to the tool they run, and write the file
   themselves once their own verdict is a pass, so a record they refuse never moves it.
 
@@ -100,7 +102,8 @@ From the bundle under test:
 - `--consistency-proof FILE`: `{"hash": "sha256", "old", "new", "proof": [base64...]}` from your held size to the
   checkpoint's (`GET /v1/log/consistency`).
 - `--key-transition FILE`: the log's signed key-transition record, when the log's key changed (served with its
-  inclusion proof).
+  inclusion proof); or the log's list of its key changes, a JSON array of one or more (log version 1: the
+  `transitions_v1` the log serves).
 - `--held-to-transition-proof FILE`: `{"hash": "sha256", "old", "new", "proof": [base64...]}` from your held size to
   the key-transition record's previous size (`GET /v1/log/consistency`), when the size you hold is below it.
 
@@ -119,16 +122,46 @@ base64 text of the co-signature or an object whose `signature` is that text, so 
 
 **A key change.** A checkpoint signed by a key your policy does not name is refused, unless the log's key-transition
 record is given. That record must name the checkpoint's origin and carry the old key's Ed25519 endorsement of the
-new key, over `0x00 || "requisition.lab.log.key_transition.v0\n" || origin "\n" || previous size "\n" || base64
-previous root "\n" || base64 new key "\n"`. The old key must be a log key your policy names. The endorsed new key
-then stands in for it, and only from the point the old key endorsed it at: a checkpoint it signs must be at least the
-record's previous checkpoint size (else `checkpoint_before_transition`), and at that size must carry the record's
-previous root (else `checkpoint_transition_root_mismatch`). If the tree size you hold is below that point, two RFC 9162
-consistency proofs are needed. `--held-to-transition-proof` must show that the tree at the record's previous size and
-root extends your tree (else `checkpoint_consistency_unproven` when it is not given, `checkpoint_consistency_invalid`
-when it does not verify): the old key's endorsement of that point does not show it. Check 2 then runs from the
-transition point: `--consistency-proof` must start at the record's previous size and root. If the tree size you hold is
-that point, the record's previous root must be your root (else `checkpoint_split_view_at_held_size`).
+new key, over `0x00 || type "\n" || origin "\n" || previous size "\n" || base64 previous root "\n" || base64 new key
+"\n"`, where type is the record's own `receipt_type`: `requisition.lab.log.key_transition.v0`, or
+`requisition.log.key_transition.v1` for a record of version 1. The old key must be a log key your policy names. The
+endorsed new key then stands in for it, and only from the point the old key endorsed it at: a checkpoint it signs
+must be at least the record's previous checkpoint size (else `checkpoint_before_transition`), and at that size must
+carry the record's previous root (else `checkpoint_transition_root_mismatch`). If the tree size you hold is below
+that point, two RFC 9162 consistency proofs are needed. `--held-to-transition-proof` must show that the tree at the
+record's previous size and root extends your tree (else `checkpoint_consistency_unproven` when it is not given,
+`checkpoint_consistency_invalid` when it does not verify): the old key's endorsement of that point does not show it.
+Check 2 then runs from the transition point: `--consistency-proof` must start at the record's previous size and root.
+If the tree size you hold is that point, the record's previous root must be your root (else
+`checkpoint_split_view_at_held_size`).
+
+**Key changes: one successor per key.** A log key that was replaced has no power after its replacement. Given the
+log's list of its key changes (`--key-transition` with a JSON array), each change is read whole and its own
+signatures checked, then:
+
+- A log key has one successor: two different changes from one key (A to B and A to X) are refused
+  `checkpoint_key_fork`, whichever of them leads to the checkpoint's key. A key that leaked can hand the log to a key
+  of its own only by making a second change from itself, and the log's list then shows two.
+- The changes are followed one after the other from the keys you start from (your policy's log keys, or the held log
+  keys below): each from the key the one before it named, at a size not below the one before it, never back to a key
+  already replaced (else `checkpoint_transition_unendorsed`). The last key of that chain is the one key that may sign
+  the checkpoint, from the last change's point on (as for one change, above); a key the chain replaced signs nothing
+  (`checkpoint_no_trusted_signature`), so a replaced key's own later checkpoint is refused.
+- A change no chain follows is refused (`checkpoint_transition_unendorsed`), except, in a list, a change that leads to
+  a key you start from: that is the log's history before it.
+
+So hand the verifier the log's whole list. One change given alone is followed as before; it cannot show a second
+change from the same key, and only your held log keys (next) then stop a replaced key's change.
+
+**The held log keys.** A held-state file written by these verifiers names, as `log_keys`, the SHA-384 (lowercase hex)
+of the public key of each log key that signed the checkpoint it holds (each pass prints them: `signed by the log key
+<name>+<id>, public key SHA-384 <hex>`). When the file names them, the chain starts from those keys and your
+policy's log keys are not read: a checkpoint none of them signed passes only through the log's key change from them,
+whatever your policy names, so refreshing a policy with a new key does not change the log's key without the log's own
+key change. Each key it names must be carried by your policy or by a key change given (else
+`checkpoint_no_trusted_signature`). A file without `log_keys` (one written before it was), and `--held-size` with
+`--held-root`, start from your policy's log keys, as before: that is how you take a new log key by hand. A `log_keys`
+that is not a list of one or more distinct SHA-384 digests is a usage error.
 
 ## Log version 1
 
@@ -192,14 +225,18 @@ log's account of it. The last line names the code:
 - `checkpoint_witness_reached_twice`: your policy's quorum reaches one witness of the evaluation environment by more
   than one path (rule 5 of the policy above).
 - `checkpoint_transition_unendorsed`: the key-transition record does not name this log, both keys and an
-  endorsement, or its endorsement is not by a log key your policy names.
+  endorsement, or its endorsement is not by a log key your policy names (or your held log keys) or reached from one;
+  or the log's list of key changes is empty, goes back to a replaced key, goes down in size, or moves more than one
+  log key.
+- `checkpoint_key_fork`: the key changes given hold two different changes from one log key.
 - `checkpoint_before_transition`: the checkpoint the new key signed is smaller than the point the old key endorsed
   it at.
 - `checkpoint_transition_root_mismatch`: the checkpoint the new key signed has that point's size and another root.
 - `checkpoint_proof_malformed`: a proof is not an object over the SHA-256 tree, its sizes are not those of the
   evaluation environment's checkpoint (and your held size, or the transition point's), or its hashes are not base64
   SHA-256.
-- `checkpoint_leaf_malformed`: the record's signature or co-signature is not canonical base64 under 65,536 bytes.
+- `checkpoint_leaf_malformed`: the record's signature or co-signature is not canonical base64 under 65,536 bytes, or
+  a record of version 1's `receipt_hash` is not the SHA-384 of its signed bytes.
 - `checkpoint_inclusion_invalid`: the proof's leaf hash is not this record's, or the proof does not take the
   record's leaf to the checkpoint's root.
 - `checkpoint_older_than_held`: the checkpoint's size is below the size you hold.
@@ -233,6 +270,10 @@ last `log checkpoint: all checks held: inclusion, witness quorum, not older than
 - Whether the checkpoint is the log's newest, or how old it is: cosignature times are not compared with any clock.
 - That the key-transition record itself is included in the log, or its own signature by the new key. The old key's
   endorsement is what is checked.
+- In the evaluation environment, a signature by the new key on a key-transition record of version 1
+  (`requisition.log.key_transition.v1`), which carries none: its signature lines (the record signer's) and the old
+  key's endorsement are what is checked, so the new key's holder shows itself only through the checkpoints it signs
+  later, each checked against the key the old one endorsed.
 - When the evaluation environment's checkpoint is larger than the transition point and the tree size you hold is above
   that point, or nothing is held, the root the key-transition record names for that point: it is compared with nothing,
   and the checkpoint is checked against your tree alone (or against no tree). A checkpoint of the evaluation environment
@@ -244,7 +285,7 @@ last `log checkpoint: all checks held: inclusion, witness quorum, not older than
 
 `spec/generators/checkpoint.v1/` in the Requisition repository holds 26 cases of section 8.6 (log version 1) made by
 the evaluation environment's own code: 5 that pass, 19 that are refused and 2 usage errors (the specification's
-vectors V-8-72 to V-8-92 and V-8-95 to V-8-99).
+vectors for that section).
 
 `lab/checkpoint-vectors/` in the Requisition repository holds 39 cases made by the evaluation environment's own code
 (its `PROVENANCE.md` says how): 6 that pass and 33 that are refused, each with the verdict every verifier above must give. The tests run all four

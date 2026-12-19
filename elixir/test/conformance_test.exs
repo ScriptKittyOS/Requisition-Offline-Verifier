@@ -23,7 +23,10 @@ defmodule RequisitionReceiptVerifier.ConformanceTest do
     {"checkpoint", "--checkpoint"},
     {"inclusion_proof", "--inclusion-proof"},
     {"witness_policy", "--witness-policy"},
-    {"held_state", "--held-state"}
+    {"held_state", "--held-state"},
+    {"consistency_proof", "--consistency-proof"},
+    {"key_transition", "--key-transition"},
+    {"held_to_transition_proof", "--held-to-transition-proof"}
   ]
 
   defp path_of(row, name), do: Path.join([@corpus, "cases", Map.get(row, "files_of", row["id"]), name])
@@ -31,8 +34,14 @@ defmodule RequisitionReceiptVerifier.ConformanceTest do
   defp argv(row, scratch) do
     inputs = row["inputs"]
 
+    # `held_state_before`: the held state the relying party starts with, copied into the row's own folder first
+    if Map.has_key?(inputs, "held_state_before"),
+      do: File.cp!(path_of(row, inputs["held_state_before"]), input(row, inputs["held_state"], scratch))
+
     checkpoint =
-      for {member, flag} <- @checkpoint_flags, Map.has_key?(inputs, member), arg <- [flag, input(row, inputs[member], scratch)],
+      for {member, flag} <- @checkpoint_flags,
+          Map.has_key?(inputs, member),
+          arg <- [flag, input(row, inputs[member], scratch)],
           do: arg
 
     ["--receipt", path_of(row, inputs["receipt"]), "--registry", path_of(row, inputs["registry"])] ++
@@ -119,7 +128,10 @@ defmodule RequisitionReceiptVerifier.ConformanceTest do
       |> Path.join("MANIFEST.sha256")
       |> File.read!()
       |> String.split("\n", trim: true)
-      |> Enum.map(fn line -> [digest, name] = String.split(line, "  ", parts: 2); {name, digest} end)
+      |> Enum.map(fn line ->
+        [digest, name] = String.split(line, "  ", parts: 2)
+        {name, digest}
+      end)
 
     assert {"cases.json", _} = List.keyfind(listed, "cases.json", 0)
 

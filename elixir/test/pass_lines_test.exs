@@ -65,8 +65,17 @@ defmodule RequisitionReceiptVerifier.PassLinesTest do
     {output, status} =
       System.cmd(
         "elixir",
-        ["-pa", Mix.Project.compile_path(), "-e", "RequisitionReceiptVerifier.CLI.main(System.argv())", "--",
-         "--receipt", record, "--registry", keys] ++ flags,
+        [
+          "-pa",
+          Mix.Project.compile_path(),
+          "-e",
+          "RequisitionReceiptVerifier.CLI.main(System.argv())",
+          "--",
+          "--receipt",
+          record,
+          "--registry",
+          keys
+        ] ++ flags,
         stderr_to_stdout: true
       )
 
@@ -139,7 +148,10 @@ defmodule RequisitionReceiptVerifier.PassLinesTest do
 
     runs =
       jobs
-      |> Task.async_stream(fn {id, {record, flags}} -> {id, run(record, keys, flags)} end, max_concurrency: 4, timeout: 55_000)
+      |> Task.async_stream(fn {id, {record, flags}} -> {id, run(record, keys, flags)} end,
+        max_concurrency: 4,
+        timeout: 55_000
+      )
       |> Map.new(fn {:ok, pair} -> pair end)
 
     %{runs: runs}
@@ -153,7 +165,8 @@ defmodule RequisitionReceiptVerifier.PassLinesTest do
       for vector <- @vectors,
           {status, output} = runs[{:vector, vector["name"]}],
           {status, said(output)} != {0, {:pass, vector["lines"]}},
-          do: "#{vector["name"]}: exit #{status}, #{inspect(said(output))}\n  expected #{inspect(vector["lines"])}\n#{output}"
+          do:
+            "#{vector["name"]}: exit #{status}, #{inspect(said(output))}\n  expected #{inspect(vector["lines"])}\n#{output}"
 
     assert wrong == [], Enum.join(wrong, "\n")
   end
@@ -168,7 +181,9 @@ defmodule RequisitionReceiptVerifier.PassLinesTest do
     assert {status, said(output)} == {2, :no_pass_line}, "--at with no value: exit #{status}\n#{output}"
   end
 
-  test "an argument the command does not take is a usage error, and nothing passes: none is skipped in silence", %{runs: runs} do
+  test "an argument the command does not take is a usage error, and nothing passes: none is skipped in silence", %{
+    runs: runs
+  } do
     assert length(@unknown) >= 5
 
     for argv <- @unknown do
@@ -178,7 +193,9 @@ defmodule RequisitionReceiptVerifier.PassLinesTest do
     end
   end
 
-  test "a record whose signature fails prints no fixed sentence and no window line, with or without a time", %{runs: runs} do
+  test "a record whose signature fails prints no fixed sentence and no window line, with or without a time", %{
+    runs: runs
+  } do
     for flags <- [[], ["--at", "2026-11-13T15:57:00Z"]] do
       {status, output} = runs[{:tampered, flags}]
       assert status == 1, "#{inspect(flags)}: exit #{status}\n#{output}"
@@ -196,7 +213,9 @@ defmodule RequisitionReceiptVerifier.PassLinesTest do
     assert first_status == 0
     {second_status, second} = runs[{:replay, 2}]
     assert {second_status, second} == {first_status, first}
-    assert {:pass, ["This decision allowed execution until 2026-11-13T15:57:48Z.", "No time was compared."]} = said(first)
+
+    assert {:pass, ["This decision allowed execution until 2026-11-13T15:57:48Z.", "No time was compared."]} =
+             said(first)
   end
 
   test "only a signed verdict of allow is reported as a decision, only a record with no verdict and with exp as a statement, in the rows and in every run",
@@ -206,7 +225,8 @@ defmodule RequisitionReceiptVerifier.PassLinesTest do
           {_status, output} = runs[{:vector, vector["name"]}],
           text <- [Enum.join(vector["lines"], "\n"), output],
           (vector["metadata"]["verdict"] != "allow" and text =~ "This decision") or
-            ((Map.has_key?(vector["metadata"], "verdict") or not Map.has_key?(vector["metadata"], "exp")) and text =~ "This statement"),
+            ((Map.has_key?(vector["metadata"], "verdict") or not Map.has_key?(vector["metadata"], "exp")) and
+               text =~ "This statement"),
           do: "#{vector["name"]}: #{text}"
 
     assert wrong == [], Enum.join(wrong, "\n")
@@ -217,7 +237,9 @@ defmodule RequisitionReceiptVerifier.PassLinesTest do
     end
   end
 
-  test "the first line of every pass is the command's own: the runtime writes no line before it, and none anywhere", %{runs: runs} do
+  test "the first line of every pass is the command's own: the runtime writes no line before it, and none anywhere", %{
+    runs: runs
+  } do
     wrong =
       for vector <- @vectors,
           {_status, output} = runs[{:vector, vector["name"]}],
@@ -232,9 +254,16 @@ defmodule RequisitionReceiptVerifier.PassLinesTest do
     cli = File.read!(Path.expand("../lib/requisition_receipt_verifier/cli.ex", __DIR__))
     [_head, body] = String.split(cli, "  def main(argv) do\n", parts: 2)
     assert String.starts_with?(body, "    :application.load(:crypto)\n")
-    [head, _modules] = File.read!(Path.expand("../sources/verify_receipt.exs", __DIR__)) |> String.split("\ndefmodule ", parts: 2)
+
+    [head, _modules] =
+      File.read!(Path.expand("../sources/verify_receipt.exs", __DIR__)) |> String.split("\ndefmodule ", parts: 2)
+
     assert ":application.load(:crypto)" in String.split(head, "\n")
-    refute ":application.load(:crypto)" in String.split(File.read!(Path.expand("../lib/verify_receipt.ex", __DIR__)), "\n")
+
+    refute ":application.load(:crypto)" in String.split(
+             File.read!(Path.expand("../lib/verify_receipt.ex", __DIR__)),
+             "\n"
+           )
   end
 
   test "the exit of a pass does not depend on the time given: open, closed and not compared exit alike", %{runs: runs} do

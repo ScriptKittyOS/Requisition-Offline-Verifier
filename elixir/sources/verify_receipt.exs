@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Sudo Apt Holdings LLC (Script Kitty OS & Labs)
 #
-# verify_receipt.exs — check a Trinity authority receipt's Ed25519 signature, or a record of version 1's signatures.
+# verify_receipt.exs — check a Requisition authority receipt's Ed25519 signature, or a record of version 1's signatures.
 #
 #   elixir verify_receipt.exs --receipt RECEIPT.json --registry REGISTRY.json [--allow-classical-only] [--at TIME]
 #       [--pq-required-from TIME]
@@ -21,7 +21,13 @@
 # Otherwise the key file is refused as a whole (key_file_malformed, exit 5): an entry holding a key in another encoding
 # (a compressed or hybrid point, a SubjectPublicKeyInfo) is not read, so it cannot stand beside the same key in its raw
 # form unjudged. An entry of an algorithm this file does not know is read no further. VERDICTS.md ("Record version 1")
-# states the order of the checks, every code and its exit; the code is judge_v1/4.
+# states the order of the checks, every code and its exit; the code is judge_v1/4. THE ENVELOPE IS CLOSED: exactly
+# signed_payload, receipt_hash and signatures; a member beside them is envelope_malformed, never shown. THE FAMILY AND
+# THE AUTHORITY GROUP are held here too, after the signatures (a requisition. kind outside the family:
+# lab_record_family_unsupported; an authority group the record format refuses, or a verdict its kind does not sign:
+# lab_authority_group_inconsistent), so every reader that says a record of version 1 verified holds the same rules; a
+# record of another namespace is judged on its signatures alone and its pass says so. The verdict depends on the
+# instant of verification (a key's verify_until): every pass and every key rule refusal names it.
 # The ML-DSA-87 and ECDSA P-384 signatures are checked by this runtime's :crypto, after this file has judged their
 # forms and their keys' (OpenSSL takes forms version 1 does not). An Erlang/OTP whose crypto has no ML-DSA-87 (before
 # OTP 28 on OpenSSL 3.5) answers a verdict that rests on one exit 2, mldsa87_unavailable_in_runtime: nothing judged.
@@ -359,7 +365,10 @@ defmodule VerifyReceipt do
   @v1_algorithms ["mldsa87", "ecdsa_p384"]
   @v1_known ["mldsa87", "ecdsa_p384", "ed25519"]
   @v1_line ~w(key_id algorithm signature)
-  @v1_v0_members ~w(signature key_id)
+  # THE ENVELOPE OF VERSION 1 IS CLOSED (verify_receipt.py's V1_ENVELOPE): exactly these three members. A member beside
+  # them (a displayed verdict, kind, status or sequence, a co-signature, a note, a public key, a member of a record of
+  # version 0) is no part of the record and is never read as one: the envelope is refused (envelope_malformed).
+  @v1_envelope ~w(signed_payload receipt_hash signatures)
   @v1_signed_bytes_bound 4096
   @v1_key_rule ~w(key_algorithm_not_v1 key_revoked key_status_unusable key_window_unreadable signed_instant_unreadable key_not_valid_at_signing key_verification_ended)
   @v1_names %{"mldsa87" => "ML-DSA-87 (FIPS 204)", "ecdsa_p384" => "ECDSA P-384 (FIPS 186-5, SHA-384)"}
@@ -377,8 +386,43 @@ defmodule VerifyReceipt do
     "line_algorithm_mismatch" => 1,
     "signature_malformed" => 1,
     "signed_bytes_over_bound" => 1,
-    "signature_invalid" => 1
+    "signature_invalid" => 1,
+    "lab_authority_group_inconsistent" => 1
   }
+
+  # THE FAMILY OF A RECORD OF VERSION 1 (verify_receipt.py's V1_SCHEMA, V1_PROFILE, V1_NAMESPACE and V1_KINDS_SHA256: the
+  # SHA-256 of each record kind of version 1, lab-verify's closed list) and THE AUTHORITY GROUP (its V1_VERDICTS,
+  # V1_GROUP and the consistency table's names): a record of the requisition. namespace is judged by both; a record of
+  # another namespace (the production receipts' own kinds) by its signatures alone, and its pass says so.
+  @v1_schema "requisition.receipt.v1"
+  @v1_profile "production"
+  @v1_namespace "requisition."
+  @v1_kinds_sha256 ~w(
+    0ffee445023ad97e991866723ffc8a9c8e873a93d162ad3b520ac3254ca30351
+    2671ceb6f2448e0fb4840eaca793057123481fc70a5613107e97b178698987e0
+    2713eb70a7616dd95619299916663dabbf6388de792952bf715b5a3d04265ea5
+    2e4e77de25f81be5249e2efeb78045d31faf38d941db8bef12e91d3f87607236
+    39a68becaa6f12a5b0613349058844a6f8bd2f8bae83373f8e51087140057dd3
+    5e4be7a05249e0e31e79dcf56fc593afbd4c563acce17d3f9ce446d908236351
+    63913f2eb2ff893b9f28bd237f817d17bce6159eed2f2d741397d4443456ee2b
+    643391b368e04b12b6e6378d1e1b6d569ab2825f8ac6e87191890b855e3f5384
+    9e1140a9a65990f35a7a0cfa0217a7193cbb27d47bd32042e846a1a8bfa6cd9f
+    aa2f4a4a34d5d59bdb7588c53ea09b192a82ca53cf24c8ae2c67eea0a6e9d7b6
+    da04a2e24b3ea522d0f8d8324195e9341d22d184776dbe7a083edb39e11a728a
+    dfe43d0bf7df7cd2a85a689590fa3ffe11574342b7983eeb7b80df5865a17f76
+  )
+  @v1_authority_kinds ["requisition.statement.v1", "requisition.decision.v1"]
+  @v1_verdicts %{"requisition.decision.v1" => ["allow", "deny"], "requisition.refusal.v1" => ["refuse"]}
+  @v1_group ~w(approval_rule authority_basis requester sanctioners approval_records approver_authenticators hands)
+  @v1_rule_hands %{
+    "record_only" => "no-person",
+    "self_authorized" => "one-person",
+    "one_approver" => "one-person",
+    "two_person" => "two-account, two-passkey"
+  }
+  @v1_basis_kinds ~w(given assumed observation)
+  @v1_principal_types ~w(human service device agent workload)
+  @v1_authenticator_classes ~w(fips_attested attested unattested)
   # LogCheckpoint.flags/0's list (verify_receipt_checkpoint.exs), which a test compares with this one
   @checkpoint_flags ~w(--checkpoint --inclusion-proof --witness-policy --held-size --held-root --consistency-proof --key-transition --held-state --held-to-transition-proof)
   @envelope ~w(signature key_id signed_payload receipt_hash)
@@ -394,8 +438,9 @@ defmodule VerifyReceipt do
   @window_decision {"This decision allowed execution until ", ~w(exec_not_after not_after),
                     ~w(decided_at)}
   @window_statement {"This statement was valid until ", ~w(exp), ~w(nbf)}
-  # the signed receipt_type of a statement record, the only kind whose exp is reported
-  @window_statement_type "requisition.lab.statement.v0"
+  # the signed receipt_type of a statement record, the only kind whose exp is reported: a lab statement (record
+  # version 0) or a statement of record version 1
+  @window_statement_types ["requisition.lab.statement.v0", "requisition.statement.v1"]
 
   def main(argv) do
     case parse(argv, %{}) do
@@ -572,7 +617,8 @@ defmodule VerifyReceipt do
     # POST-QUANTUM BY POLICY, and from the cutover instant on a verified co-signature (post_quantum/6)
     pq_lines = post_quantum(receipt, payload, registry, metadata, occurred, opts)
 
-    verified(key_id, entry, signed, pq_lines ++ log_checkpoint(receipt, checkpoint, key_id), at)
+    valid = "The receipt's signature is valid under key_id #{inspect(key_id)}"
+    verified(key_id, entry, signed, pq_lines ++ log_checkpoint(receipt, checkpoint, valid), at)
   end
 
   defp verify(_receipt, _registry, _checkpoint, _opts),
@@ -1016,8 +1062,12 @@ defmodule VerifyReceipt do
 
   defp v1_envelope?(receipt, payload, receipt_hash, lines) do
     is_binary(payload) and is_binary(receipt_hash) and is_list(lines) and
-      not Enum.any?(@v1_v0_members, &Map.has_key?(receipt, &1)) and
-      Enum.all?(lines, fn line -> is_map(line) and Enum.all?(@v1_line, &is_binary(member(line, &1))) end)
+      Enum.sort(Map.keys(receipt)) == Enum.sort(@v1_envelope) and
+      Enum.all?(lines, fn line ->
+        is_map(line) and Enum.sort(Map.keys(line)) == Enum.sort(@v1_line) and
+          Enum.all?(@v1_line, &is_binary(member(line, &1)))
+      end) and
+      length(Enum.uniq(Enum.map(lines, &{member(&1, "key_id"), member(&1, "algorithm")}))) == length(lines)
   end
 
   # Judge a record of version 1 and halt. The order is VERDICTS.md's ("Record version 1"), verify_receipt.py's: the
@@ -1027,8 +1077,15 @@ defmodule VerifyReceipt do
   # fingerprint and its form; the signature's form; the bound on the signed bytes; the signature); then the lines the
   # floor requires. The first refusal is the verdict.
   defp judge_v1(receipt, registry, checkpoint, opts) do
-    if not is_nil(checkpoint) do
-      fail(@exit_usage, "usage: the log checkpoint is checked for a record of version 0 only; this record is of version 1")
+    # a witness policy given with the log checkpoint that does not read is a usage error before anything is judged, on
+    # every runtime (its refusals, and the checkpoint's other checks, come after the record passed: log_checkpoint)
+    if checkpoint do
+      try do
+        LogCheckpoint.policy(checkpoint.policy)
+      catch
+        {:usage, message} -> fail(@exit_usage, "usage: " <> message)
+        {:refused, _code, _message} -> :ok
+      end
     end
 
     floor = opts["--floor"]
@@ -1054,11 +1111,14 @@ defmodule VerifyReceipt do
     lines = member(receipt, "signatures")
 
     if not v1_envelope?(receipt, payload, receipt_hash, lines) do
+      beside = receipt |> Map.keys() |> Enum.reject(&(&1 in @v1_envelope)) |> Enum.sort() |> Enum.take(8)
+
       v1_refuse(
         "envelope_malformed",
-        "the record of version 1 is not an envelope of signed_payload (text), receipt_hash (text) and signatures (a " <>
-          "list of lines, each an object whose key_id, algorithm and signature are text), with no member signature " <>
-          "or key_id of a record of version 0."
+        "the record of version 1 is not an envelope of exactly signed_payload (text), receipt_hash (text) and " <>
+          "signatures (a list of lines, each an object whose key_id, algorithm and signature are text). The envelope " <>
+          "is closed: a member beside the three (#{if beside == [], do: "none", else: Enum.map_join(beside, ", ", &v1_short/1)}) " <>
+          "is no part of the record, and is not read as one."
       )
     end
 
@@ -1075,13 +1135,15 @@ defmodule VerifyReceipt do
     signed = signed_object(payload)
     occurred = timestamp(member(signed, "occurred_at"))
     instant = v1_instant(opts)
+    # THE INSTANT OF VERIFICATION (the header): read once, and named on every pass and on every key rule refusal
+    judged_at = "key rule judged at #{instant} (from #{if Map.has_key?(opts, "--at"), do: "--at", else: "this machine's clock"})"
     required = @floors[floor]
 
     {verified, report} =
       lines
       |> Enum.with_index(1)
       |> Enum.reduce({[], []}, fn {line, number}, {verified, report} ->
-        case v1_line(line, number, entries, floor, required, occurred, instant, payload) do
+        case v1_line(line, number, entries, floor, required, occurred, {instant, judged_at}, payload) do
           {:verified, algorithm, text} -> {[algorithm | verified], [text | report]}
           {:not_looked_at, text} -> {verified, [text | report]}
         end
@@ -1097,20 +1159,179 @@ defmodule VerifyReceipt do
       )
     end
 
+    # THE FAMILY AND THE AUTHORITY GROUP (the header): held here, so a pass of this file is a pass of every reader
+    family_line =
+      case v1_family_fault(signed) do
+        {nil, false} ->
+          "family: the receipt_type #{v1_short(member(signed, "receipt_type"))} is not a requisition. kind, so no " <>
+            "family or authority group rule was judged; its signatures were"
+
+        {nil, true} ->
+          case v1_authority_fault(signed, member(signed, "metadata")) do
+            nil ->
+              "family: #{member(signed, "receipt_type")} of #{@v1_schema}, profile #{@v1_profile}; its authority " <>
+                "group holds"
+
+            fault ->
+              v1_refuse(
+                "lab_authority_group_inconsistent",
+                "the record of version 1 does not hold to the authority group of the record format: #{fault}."
+              )
+          end
+
+        {fault, true} ->
+          v1_refuse(
+            "lab_record_family_unsupported",
+            "the record of version 1 is of a family this verifier does not read (#{fault}): it is not judged, " <>
+              "neither passed nor accused."
+          )
+      end
+
     report =
       Enum.reverse(report) ++
+        [family_line, judged_at] ++
         if Map.has_key?(opts, "--allow-classical-only"),
           do: ["--allow-classical-only lifts nothing for a record of version 1: the floor decides"],
           else: []
 
+    # the log checkpoint (CHECKPOINTS.md), judged only now that the record verified; its leaf is the record's
+    # receipt_hash (LogCheckpoint's leaf)
+    checkpoint_lines =
+      log_checkpoint(receipt, checkpoint, "The record's signatures are valid under the floor #{floor}")
+
     names = Enum.map_join(required, " and ", &@v1_names[&1])
     plural = if length(required) > 1, do: "s", else: ""
     IO.puts("VERIFIED — a record of version 1 under the floor #{floor}: #{names} signature#{plural} valid.\n")
-    Enum.each(report, &IO.puts/1)
+    Enum.each(report ++ checkpoint_lines, &IO.puts/1)
     IO.puts("")
-    Enum.each([@pass_line | window_lines(signed, opts["--at"])], &IO.puts/1)
+    # a record of version 1 compared an instant with its key's window (the line above names it), so its window lines
+    # never say that no time was compared: they say which comparison was not made
+    [@pass_line | window_lines(signed, opts["--at"])]
+    |> Enum.map(&String.replace(&1, "No time was compared", "No execution window was compared", global: false))
+    |> Enum.each(&IO.puts/1)
+
     System.halt(@exit_verified)
   end
+
+  defp v1_short(value), do: String.slice(inspect(value), 0, 64)
+
+  # {nil, true} for a record of the family, {nil, false} for a record of another namespace, {what, true} for a record
+  # that is of neither: a receipt_type that is not text, or a requisition. kind outside the family
+  defp v1_family_fault(signed) do
+    kind = member(signed, "receipt_type")
+    metadata = member(signed, "metadata")
+
+    cond do
+      not is_binary(kind) ->
+        {"it signs no receipt_type that is text", true}
+
+      not String.starts_with?(kind, @v1_namespace) ->
+        {nil, false}
+
+      member(signed, "schema_version") != @v1_schema or
+        Base.encode16(:crypto.hash(:sha256, kind), case: :lower) not in @v1_kinds_sha256 or
+          not is_map(metadata) or Map.get(metadata, "profile") != @v1_profile ->
+        {"signed schema_version #{v1_short(member(signed, "schema_version"))}, receipt_type #{v1_short(kind)}, " <>
+           "profile #{v1_short(member(metadata, "profile"))}; the family is requisition.<kind>.v1 of #{@v1_schema} " <>
+           "with profile #{@v1_profile}", true}
+
+      true ->
+        {nil, true}
+    end
+  end
+
+  # THE AUTHORITY GROUP OF A RECORD OF VERSION 1 of a record of the family (verify_receipt.py's v1_authority_fault):
+  # nil when it holds, else what does not
+  defp v1_authority_fault(signed, metadata) do
+    kind = member(signed, "receipt_type")
+    verdict = Map.get(metadata, "verdict")
+    verdicts = Map.get(@v1_verdicts, kind, [])
+    authority = kind == hd(@v1_authority_kinds) or (kind == Enum.at(@v1_authority_kinds, 1) and verdict == "allow")
+    present = Enum.filter(@v1_group, &Map.has_key?(metadata, &1))
+    missing = Enum.reject(@v1_group, &Map.has_key?(metadata, &1))
+
+    cond do
+      Map.has_key?(metadata, "hands_evidence") ->
+        "it carries hands_evidence, a member no record signs"
+
+      verdicts != [] and verdict not in verdicts ->
+        "a #{kind} signs the verdict #{Enum.join(verdicts, " or ")}, and it signs #{v1_short(verdict)}"
+
+      verdicts == [] and Map.has_key?(metadata, "verdict") ->
+        "a #{String.slice(kind, 0, 64)} signs no verdict (a decision and a refusal do), and it signs #{v1_short(verdict)}"
+
+      not authority and present == [] ->
+        nil
+
+      not authority ->
+        "an evidence record (a #{String.slice(kind, 0, 64)}#{if verdict == "deny", do: " whose verdict is deny", else: ""}) " <>
+          "signs no member of the authority group, and it signs #{Enum.join(present, ", ")}"
+
+      missing != [] ->
+        "an authority record carries the whole authority group, and it lacks #{Enum.join(missing, ", ")}"
+
+      true ->
+        v1_group_fault(metadata)
+    end
+  end
+
+  # nil when the authority group in `group` meets the consistency table, else what does not (v1_group_fault)
+  defp v1_group_fault(group) do
+    rule = Map.get(group, "approval_rule")
+    basis = Map.get(group, "authority_basis")
+    requester = Map.get(group, "requester")
+    seats = Map.get(group, "sanctioners")
+    records = Map.get(group, "approval_records")
+    classes = Map.get(group, "approver_authenticators")
+    hands = Map.get(group, "hands")
+
+    cond do
+      not (is_binary(rule) and Map.has_key?(@v1_rule_hands, rule) and is_binary(hands) and @v1_rule_hands[rule] == hands) ->
+        "its hands #{v1_short(hands)} is not the hands its approval_rule #{v1_short(rule)} requires"
+
+      not (is_map(basis) and Enum.sort(Map.keys(basis)) == ["kind", "ref"] and basis["kind"] in @v1_basis_kinds and
+               v1_ref?(basis["ref"])) ->
+        "its authority_basis is not {kind, ref} of a known kind"
+
+      not (is_map(requester) and Enum.sort(Map.keys(requester)) == ["id", "type", "user_id"] and
+               requester["type"] in @v1_principal_types and is_binary(requester["id"]) and requester["id"] != "" and
+               (requester["user_id"] == :null or v1_id?(requester["user_id"]))) ->
+        "its requester is not {type, id, user_id} of a known type"
+
+      not (is_list(seats) and is_list(records) and is_list(classes) and length(records) == length(seats) and
+               length(classes) == length(seats) and Enum.all?(seats, &v1_id?/1) and Enum.all?(records, &v1_hash?/1) and
+               Enum.all?(classes, &(&1 in @v1_authenticator_classes))) ->
+        "its sanctioners, approval_records and approver_authenticators are not one entry per seat, each of its form"
+
+      length(Enum.uniq(records)) != length(records) ->
+        "two of its seats name one approval record"
+
+      not v1_seats_held?(rule, basis, requester, seats) ->
+        "its seats and basis are not what its approval_rule #{v1_short(rule)} requires"
+
+      true ->
+        nil
+    end
+  end
+
+  defp v1_seats_held?(rule, basis, requester, seats) do
+    user = requester["user_id"]
+    seated = is_binary(user) and user in seats
+    given = basis["kind"] == "given" and v1_id?(basis["ref"])
+
+    case rule do
+      "record_only" -> seats == [] and basis["kind"] in ["assumed", "observation"]
+      "self_authorized" -> requester["type"] == "human" and is_binary(user) and seats == [user] and basis["kind"] == "assumed"
+      "one_approver" -> length(seats) == 1 and given and not seated
+      "two_person" -> length(seats) == 2 and Enum.at(seats, 0) != Enum.at(seats, 1) and given and not seated
+    end
+  end
+
+  # a lower-case UUID (8-4-4-4-12 hex), a receipt hash of version 1 (96 lower-case hex), an authority_basis ref (1 to
+  # 128 printable ASCII characters)
+  defp v1_id?(value), do: is_binary(value) and Regex.match?(~r/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/, value)
+  defp v1_hash?(value), do: is_binary(value) and Regex.match?(~r/\A[0-9a-f]{96}\z/, value)
+  defp v1_ref?(value), do: is_binary(value) and byte_size(value) in 1..128 and Regex.match?(~r/\A[\x20-\x7e]+\z/, value)
 
   defp v1_line(line, number, entries, floor, required, occurred, instant, payload) do
     key_id = line["key_id"]
@@ -1204,7 +1425,7 @@ defmodule VerifyReceipt do
   defp v1_raw_form?("ed25519", raw), do: byte_size(raw) == 32
   defp v1_raw_form?(_unknown, _raw), do: true
 
-  defp v1_check_line(line, entry, shown_line, entries, occurred, instant, payload) do
+  defp v1_check_line(line, entry, shown_line, entries, occurred, {instant, judged_at}, payload) do
     algorithm = line["algorithm"]
     raw_key = decode64(member(entry, "public_key"))
 
@@ -1218,7 +1439,7 @@ defmodule VerifyReceipt do
 
     if reasons != [] do
       reason = Enum.min_by(reasons, &Enum.find_index(@v1_key_rule, fn code -> code == &1 end))
-      v1_refuse(reason, "#{shown_line}: the key rule of version 1 refuses its key (#{reason}).")
+      v1_refuse(reason, "#{shown_line}: the key rule of version 1 refuses its key (#{reason}); #{judged_at}.")
     end
 
     raw_key =
@@ -1314,9 +1535,10 @@ defmodule VerifyReceipt do
     {:verified, algorithm, "#{shown_line}: VALID, #{@v1_names[algorithm]} (#{checked_by})"}
   end
 
-  defp log_checkpoint(_receipt, nil, _key_id), do: []
+  # the log checkpoint's lines for a record that verified (`valid` says how), or the verdict that ends the run
+  defp log_checkpoint(_receipt, nil, _valid), do: []
 
-  defp log_checkpoint(receipt, checkpoint, key_id) do
+  defp log_checkpoint(receipt, checkpoint, valid) do
     case LogCheckpoint.check(receipt, checkpoint, &decode/1) do
       {:ok, lines, note} ->
         held = checkpoint.held
@@ -1339,7 +1561,7 @@ defmodule VerifyReceipt do
         fail(
           @exit_checkpoint_refused,
           "TRUST NOT ESTABLISHED — the log checkpoint: #{message}.\n\n" <>
-            "The receipt's signature is valid under key_id #{inspect(key_id)}. What is not established is the log's\n" <>
+            "#{valid}. What is not established is the log's\n" <>
             "account of it: its inclusion under a checkpoint that the log key and the witnesses your\n" <>
             "policy names signed, not older than the tree size you hold.\n\nverdict_code: #{code}"
         )
@@ -1874,13 +2096,13 @@ defmodule VerifyReceipt do
   # WHAT A PASS SAYS: the kind of record a deadline is reported for, from the signed bytes (verify_receipt.py's
   # window_kind). A signed verdict decides alone: a record that carries one is a decision, and it allowed only
   # when the verdict is the text "allow". A record that carries none is a statement when its signed receipt_type
-  # is @window_statement_type and it carries exp, and is neither kind otherwise (a record of another kind that
+  # is in @window_statement_types and it carries exp, and is neither kind otherwise (a record of another kind that
   # signs exp is no statement; a caller grant signs not_after, the day the grant ends, which is no deadline for an
   # execution). A record of neither kind has no window.
   defp window_kind(signed, metadata) do
     cond do
       Map.has_key?(metadata, "verdict") -> if metadata["verdict"] == "allow", do: @window_decision
-      member(signed, "receipt_type") != @window_statement_type -> nil
+      member(signed, "receipt_type") not in @window_statement_types -> nil
       Map.has_key?(metadata, "exp") -> @window_statement
       true -> nil
     end

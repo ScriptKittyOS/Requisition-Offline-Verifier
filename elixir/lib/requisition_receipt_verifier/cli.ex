@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Sudo Apt Holdings LLC (Script Kitty OS & Labs)
-# Derived by scripts/derive.exs from verify_receipt.exs, sha256 e86e5811c2bd1cdf3b851c910d41cbf0caf5fd55873d9b1e0f7df8e33feba50d.
+# Derived by scripts/derive.exs from verify_receipt.exs, sha256 04e9dbf1c3c9ca06044b756fa35b4a517ba3e689574ae39ba09a27047b931943.
 defmodule RequisitionReceiptVerifier.CLI do
   @moduledoc "The command line of verify_receipt.exs, as an escript and a Mix task: the same flags, output and exits."
 

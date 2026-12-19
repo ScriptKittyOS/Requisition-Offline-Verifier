@@ -6,7 +6,7 @@ The records come from a run on 13 November 2026 in Requisition's evaluation envi
 
 Each of the two records carries two signatures over the same bytes, both made inside AWS KMS keys of the evaluation environment: Ed25519 (RFC 8032) and ML-DSA-87 (FIPS 204), a post-quantum signature standard.
 
-The evaluation environment is not part of a production release of Requisition. A production release refuses to start with the evaluation environment's settings, among them its AWS KMS keys, and it signs with Ed25519 alone. [What a pass proves, and what it does not](#what-a-pass-proves-and-what-it-does-not) states the limits exactly.
+The evaluation environment is not part of a production release of Requisition. A production release refuses to start with the evaluation environment's development keys. By default a production release of Requisition does not serve `/v1`, and it signs its own receipts with Ed25519 under a key it reads from its environment. An install can switch on the `/v1` execute API and records of version 1 (signed with ML-DSA-87, alone or with ECDSA P-384); both are off by default. [What a pass proves, and what it does not](#what-a-pass-proves-and-what-it-does-not) states the limits exactly.
 
 ## Verify it
 
@@ -52,9 +52,9 @@ Every refusal of these verifiers ends with a line `verdict_code: <code>`, and ev
 code table, `conformance/codes.json`. The codes of each verifier of this kit, as the table lists them
 (`conformance/run.sh` checks these lines against it):
 
-- `receipt` (`verifier/verify_receipt.py` and the Hex package): `checkpoint_algorithm_unsupported`, `checkpoint_before_transition`, `checkpoint_consistency_invalid`, `checkpoint_consistency_unproven`, `checkpoint_inclusion_invalid`, `checkpoint_leaf_malformed`, `checkpoint_no_trusted_signature`, `checkpoint_note_malformed`, `checkpoint_older_than_held`, `checkpoint_origin_mismatch`, `checkpoint_proof_malformed`, `checkpoint_quorum_not_met`, `checkpoint_signature_invalid`, `checkpoint_split_view_at_held_size`, `checkpoint_transition_root_mismatch`, `checkpoint_transition_unendorsed`, `checkpoint_witness_reached_twice`, `cosignature_stripped`, `displayed_field_mismatch`, `ed25519_unavailable_in_runtime`, `envelope_malformed`, `floor_missing`, `floor_unknown`, `key_algorithm_not_v1`, `key_algorithm_unknown`, `key_file_malformed`, `key_fingerprint_mismatch`, `key_id_mismatch`, `key_is_example`, `key_not_valid_at_signing`, `key_public_key_malformed`, `key_revoked`, `key_status_not_active`, `key_status_unusable`, `key_valid_from_unusable`, `key_valid_to_unreadable`, `key_verification_ended`, `key_window_unreadable`, `line_algorithm_mismatch`, `line_algorithm_unknown`, `mldsa87_unavailable_in_runtime`, `pq_missing`, `public_key_malformed`, `receipt_hash_mismatch`, `receipt_hash_missing`, `registry_duplicate_key`, `registry_missing_key`, `registry_not_supplied`, `required_line_missing`, `signature_invalid`, `signature_malformed`, `signed_bytes_over_bound`, `signed_instant_unreadable`, `signed_metadata_missing`, `signed_occurred_at_unreadable`, `signed_outside_key_validity`.
-- `lab` (`verifier/lab-verify`): `lab_act_hash_absent`, `lab_act_hash_alg_absent`, `lab_act_hash_alg_unknown`, `lab_act_hash_mismatch`, `lab_checkpoint_unchecked_mldsa87`, `lab_cosignature_stripped`, `lab_dev_key`, `lab_displayed_field_mismatch`, `lab_hands_unsupported`, `lab_helper_hash_mismatch`, `lab_key_algorithm_unknown`, `lab_key_file_malformed`, `lab_key_fingerprint_mismatch`, `lab_key_id_mismatch`, `lab_key_not_dev`, `lab_key_not_prime_order`, `lab_key_not_valid_at_signing`, `lab_key_public_key_malformed`, `lab_key_revoked`, `lab_key_status_not_active`, `lab_key_window_unreadable`, `lab_kms_key`, `lab_kms_key_arn_mismatch`, `lab_kms_key_not_kms`, `lab_label_missing`, `lab_pq_missing`, `lab_receipt_hash_mismatch`, `lab_receipt_hash_missing`, `lab_record_family_unsupported`, `lab_record_kind_not_lab`, `lab_recorded_no_authority`, `lab_signature_malformed`, `lab_signature_non_canonical`, `lab_signature_unchecked_mldsa87`, `lab_signed_instant_unreadable`, `lab_signed_payload_unreadable`, `lab_signer_not_accepted`, `lab_verifier_unavailable`.
-- `offline` (`verifier/verify_offline.py`): `act_hash_alg_unknown`, `act_hash_mismatch`, `checkpoint_not_established`, `cosignature_invalid`, `cosignature_malformed`, `cosignature_stripped`, `inner_answer_unexpected`, `key_algorithm_unknown`, `key_fingerprint_mismatch`, `key_not_valid_at_signing`, `key_public_key_malformed`, `key_revoked`, `key_status_unusable`, `key_window_unreadable`, `lab_cosignature_stripped`, `lab_dev_key`, `lab_kms_key`, `lab_recorded_no_authority`, `lab_signature_unchecked_mldsa87`, `pq_missing`, `receipt_hash_mismatch`, `receipt_hash_missing`, `receipt_type_unexpected`, `record_form_ambiguous`, `signature_invalid`, `signature_malformed`, `signed_instant_unreadable`, `signed_payload_unreadable`, `signer_not_accepted`, `statement_id_mismatch`.
+- `receipt` (`verifier/verify_receipt.py` and the Hex package): `checkpoint_algorithm_unsupported`, `checkpoint_before_transition`, `checkpoint_consistency_invalid`, `checkpoint_consistency_unproven`, `checkpoint_inclusion_invalid`, `checkpoint_key_fork`, `checkpoint_leaf_malformed`, `checkpoint_no_trusted_signature`, `checkpoint_note_malformed`, `checkpoint_older_than_held`, `checkpoint_origin_mismatch`, `checkpoint_proof_malformed`, `checkpoint_quorum_not_met`, `checkpoint_signature_invalid`, `checkpoint_split_view_at_held_size`, `checkpoint_transition_root_mismatch`, `checkpoint_transition_unendorsed`, `checkpoint_witness_reached_twice`, `cosignature_stripped`, `displayed_field_mismatch`, `ed25519_unavailable_in_runtime`, `envelope_malformed`, `floor_missing`, `floor_unknown`, `key_algorithm_not_v1`, `key_algorithm_unknown`, `key_file_malformed`, `key_fingerprint_mismatch`, `key_id_mismatch`, `key_is_example`, `key_not_valid_at_signing`, `key_public_key_malformed`, `key_revoked`, `key_status_not_active`, `key_status_unusable`, `key_valid_from_unusable`, `key_valid_to_unreadable`, `key_verification_ended`, `key_window_unreadable`, `lab_authority_group_inconsistent`, `lab_record_family_unsupported`, `line_algorithm_mismatch`, `line_algorithm_unknown`, `mldsa87_unavailable_in_runtime`, `pq_missing`, `public_key_malformed`, `receipt_hash_mismatch`, `receipt_hash_missing`, `registry_duplicate_key`, `registry_missing_key`, `registry_not_supplied`, `required_line_missing`, `signature_invalid`, `signature_malformed`, `signed_bytes_over_bound`, `signed_instant_unreadable`, `signed_metadata_missing`, `signed_occurred_at_unreadable`, `signed_outside_key_validity`.
+- `lab` (`verifier/lab-verify`): `lab_act_hash_absent`, `lab_act_hash_alg_absent`, `lab_act_hash_alg_unknown`, `lab_act_hash_mismatch`, `lab_authority_group_inconsistent`, `lab_checkpoint_unchecked_mldsa87`, `lab_cosignature_stripped`, `lab_dev_key`, `lab_displayed_field_mismatch`, `lab_hands_unsupported`, `lab_helper_hash_mismatch`, `lab_key_algorithm_unknown`, `lab_key_file_malformed`, `lab_key_fingerprint_mismatch`, `lab_key_id_mismatch`, `lab_key_not_dev`, `lab_key_not_prime_order`, `lab_key_not_valid_at_signing`, `lab_key_public_key_malformed`, `lab_key_revoked`, `lab_key_status_not_active`, `lab_key_window_unreadable`, `lab_kms_key`, `lab_kms_key_arn_mismatch`, `lab_kms_key_not_kms`, `lab_label_missing`, `lab_pq_missing`, `lab_receipt_hash_mismatch`, `lab_receipt_hash_missing`, `lab_record_family_unsupported`, `lab_record_kind_not_lab`, `lab_recorded_no_authority`, `lab_signature_malformed`, `lab_signature_non_canonical`, `lab_signature_unchecked_mldsa87`, `lab_signed_instant_unreadable`, `lab_signed_payload_unreadable`, `lab_signer_not_accepted`, `lab_v1_verified`, `lab_verifier_unavailable`.
+- `offline` (`verifier/verify_offline.py`): `act_hash_alg_unknown`, `act_hash_mismatch`, `checkpoint_not_established`, `cosignature_invalid`, `cosignature_malformed`, `cosignature_stripped`, `inner_answer_unexpected`, `key_algorithm_unknown`, `key_fingerprint_mismatch`, `key_not_valid_at_signing`, `key_public_key_malformed`, `key_revoked`, `key_status_unusable`, `key_window_unreadable`, `lab_cosignature_stripped`, `lab_dev_key`, `lab_kms_key`, `lab_recorded_no_authority`, `lab_signature_unchecked_mldsa87`, `lab_v1_verified`, `pq_missing`, `receipt_hash_mismatch`, `receipt_hash_missing`, `receipt_type_unexpected`, `record_form_ambiguous`, `signature_invalid`, `signature_malformed`, `signed_instant_unreadable`, `signed_payload_unreadable`, `signer_not_accepted`, `statement_id_mismatch`.
 
 No flag of these verifiers lifts the refusal of a record whose signed bytes announce a co-signature it does not
 carry; `--allow-classical-only` lifts the post-quantum expectation alone (`--cosignature-checked-by-caller`, which a
@@ -77,51 +77,53 @@ On macOS use `shasum -a 256 -c SHA256SUMS`.
 This verifier is not a package: it is the files of this repository. There are two ways to get them, and neither downloads and runs a script.
 
 - **A copy of this repository.** There is nothing to install; run `sh verify.sh` as above.
-- **The release's offline bundle**, for a machine without network access: `requisition-offline-verifier-<version>-offline.tar.gz`. Unpack it first (`tar -xzf requisition-offline-verifier-<version>-offline.tar.gz`, then `cd requisition-offline-verifier-<version>-offline`). It holds the release archive, its software bill of materials (CycloneDX) and a `SHA256SUMS` file. A digest inside the same bundle is not an anchor by itself, so anchor `SHA256SUMS` before you rely on it: check its detached signature `SHA256SUMS.asc` against the release key (see [Signed releases](PROVENANCE.md#signed-releases)), or compare its SHA-256 with the value published with the release. Then:
+- **The release's kit archive**, `Requisition-Offline-Verifier-<version>.tar.gz`, attached to the GitHub release. It holds the files of this repository at the release tag, in the folder `Requisition-Offline-Verifier-<version>/`, among them `SHA256SUMS`. A digest inside the same archive is not an anchor by itself: whoever changes a file of the archive can write `SHA256SUMS` again. So check the archive first, as step 8 of "Verify this release" in [`SECURITY.md`](SECURITY.md#verify-this-release) says: it compares the archive with the tree of the signed tag, whose signature step 1 checks. Then:
 
 ```
-sha256sum -c SHA256SUMS
-tar -xzf requisition-offline-verifier-<version>.tar.gz
-cd requisition-offline-verifier-<version>
+python3 -I <repo>/tools/check-kit-archive.py --repo <repo> --tag v<version> Requisition-Offline-Verifier-<version>.tar.gz
+tar -xzf Requisition-Offline-Verifier-<version>.tar.gz
+cd Requisition-Offline-Verifier-<version>
 sha256sum -c SHA256SUMS
 sh verify.sh
 ```
+
+`<repo>` is a clone of this repository at the tag, as step 1 of that section makes it.
 
 Three companion packages are published. None of them is needed to run this verifier.
 
 | package | version | registry page | what it is |
 |---|---|---|---|
-| `requisition-aws` | 0.4.0 | PyPI: <https://pypi.org/project/requisition-aws/0.4.0/> | Python adapters for Requisition's evaluation environment and an offline check of its records |
-| `requisition-ts` | 0.4.0 | npm: <https://www.npmjs.com/package/requisition-ts/v/0.4.0> | a TypeScript SDK and an MCP proxy for the same environment |
-| `requisition_receipt_verifier` | 0.4.1 | Hex: <https://hex.pm/packages/requisition_receipt_verifier/0.4.1> | the Elixir receipt verifier, built from [`elixir/`](elixir/README.md) of this repository |
+| `requisition-aws` | 0.5.0 | PyPI: <https://pypi.org/project/requisition-aws/0.5.0/> | Python adapters for Requisition's evaluation environment and an offline check of its records |
+| `requisition-ts` | 0.5.0 | npm: <https://www.npmjs.com/package/requisition-ts/v/0.5.0> | a TypeScript SDK and an MCP proxy for the same environment |
+| `requisition_receipt_verifier` | 0.5.0 | Hex: <https://hex.pm/packages/requisition_receipt_verifier/0.5.0> | the Elixir receipt verifier, built from [`elixir/`](elixir/README.md) of this repository |
 
-Earlier versions: `requisition-aws` 0.1.0 and 0.2.0 are yanked on PyPI; `requisition-ts` 0.2.0, 0.1.0 and 0.0.0-stage are deprecated on npm; `requisition_receipt_verifier` 0.1.0 is retired on Hex.
+Earlier versions: `requisition-aws` 0.1.0 and 0.2.0 are yanked on PyPI; `requisition-ts` 0.2.0, 0.1.0 and 0.0.0-stage are deprecated on npm; `requisition_receipt_verifier` 0.1.0 is retired on Hex. Versions 0.4.0 and 0.4.1 of these packages stay published; release 0.5.0 does not yank, deprecate or retire them.
 
 A registry page is not an anchor by itself. Compare what you download with the values below: they are in this repository, whose release tags are signed (see [Signed releases](PROVENANCE.md#signed-releases)).
 
 **PyPI, by the file's SHA-256.** Download without installing, then compute the digest:
 
 ```
-python3 -m pip download --no-deps requisition-aws==0.4.0
-sha256sum requisition_aws-0.4.0-py3-none-any.whl
+python3 -m pip download --no-deps requisition-aws==0.5.0
+sha256sum requisition_aws-0.5.0-py3-none-any.whl
 ```
 
 | file | SHA-256 |
 |---|---|
-| `requisition_aws-0.4.0-py3-none-any.whl` | `135b027e6e09210c49b5126a811bbd6b201c05ceecb5de4b049cc22acc0cea44` |
-| `requisition_aws-0.4.0.tar.gz` | `0781361c1883a5cecbc9e112d9ef23d899d113de76681b2e59395506b4918b2b` |
+| `requisition_aws-0.5.0-py3-none-any.whl` | `9f4bbd5ebccb5b00fe5a26acca64aeec2c0d9a1310b2f930ef0d38de03a7e355` |
+| `requisition_aws-0.5.0.tar.gz` | `8aa515db233e542a461f4f63bfe74edfbe9037d7170fb9bc6c7ed2afdbc06a19` |
 
 To make pip refuse any other file, install with `python3 -m pip install --require-hashes -r requirements.txt`, where `requirements.txt` gives `--hash=sha256:<digest>` for this package and for each of its dependencies.
 
 **npm, by the registry's `integrity` value.** npm compares the package file it downloads (the tarball) with that value, and a `package-lock.json` keeps it.
 
 ```
-npm view requisition-ts@0.4.0 dist.integrity
+npm view requisition-ts@0.5.0 dist.integrity
 ```
 
-Expected: `sha512-tCHSpj2c7hEyP/z+/MoT3SZJliXQ0DT8Mg5tN0CLUINJCQG31p7aOtnj7rCbopzIlz2Wk92afMOS/nB5oqlP0A==`. To compute it from the file: `npm pack requisition-ts@0.4.0`, then `openssl dgst -sha512 -binary requisition-ts-0.4.0.tgz | openssl base64 -A` prints the part after `sha512-`. The SHA-256 of that file is `7ab9104cbd9b751e06c78a0668ce96d28560778997519eabd8cc51e49496d2cc`.
+Expected: `sha512-IjHkXchQydeVbQjsynfQmDNhfQGHusX0mbluTeFzG879sD/nylYFqxEwBSduKmbKgjvdM+mNm0ariOQ0g2A9tw==`. To compute it from the file: `npm pack requisition-ts@0.5.0`, then `openssl dgst -sha512 -binary requisition-ts-0.5.0.tgz | openssl base64 -A` prints the part after `sha512-`. The SHA-256 of that file is `fea2a273edb38f6893acaf3887bdcc9a2632fd0127b1f553a25d85a553309ce9`.
 
-**Hex, by the checksum in `mix.lock` and the signed tag.** After `mix deps.get`, the last value of the package's entry in `mix.lock` is the SHA-256 of the downloaded package file, and Mix refuses a later download that does not match it. Expected: `eab80e3a6ccab76010cf56b567e0a157a673d6752a1e2e9fa6b32189e1bfa7a2`. `mix hex.package fetch requisition_receipt_verifier 0.4.1` downloads the same file without adding a dependency, for `sha256sum`. Each of the 12 files inside the package is, byte for byte, the file of the same name under `elixir/` at this repository's signed tag `v0.4.1`.
+**Hex, by the checksum in `mix.lock` and the signed tag.** After `mix deps.get`, the last value of the package's entry in `mix.lock` is the SHA-256 of the downloaded package file, and Mix refuses a later download that does not match it. Expected: `a0476eadd7a9609a0417e6610237deeee338d328278189280abcc6fc30b383a9`. `mix hex.package fetch requisition_receipt_verifier 0.5.0` downloads the same file without adding a dependency, for `sha256sum`. Each of the 12 files inside the package is, byte for byte, the file of the same name under `elixir/` at this repository's signed tag `v0.5.0`.
 
 ## What happened in the run
 
@@ -185,7 +187,8 @@ Every pass prints this sentence after the verdict:
 
 > A pass shows these bytes were signed under the key you supplied. It is not permission to act. Whether an action may run is decided by the issuing system when it runs.
 
-An expired decision is still a valid record. The verifier reports the deadline a record signs as history, with the time as the record signs it: `This decision allowed execution until <time>.` for a decision that allowed, and `This statement was valid until <time>.` for a statement. A record that is neither has no such line. It compares no time unless you give one: `--at YYYY-MM-DDTHH:MM:SSZ` adds one line saying whether the signed window was open or closed at that instant. The exit status never depends on it. An argument a verifier does not take is a usage error (exit status 2), never skipped: a mistyped `--at` cannot pass in silence. The same record presented twice passes twice, with the same lines: refusing a second use is the work of the issuing system, not of a verifier. To run these cases on the two records here, run `sh pass-test.sh`; its last line is `RESULT: PASS (every case as expected)`. The rule and every line a pass can end with are stated in [`elixir/VERDICTS.md`](elixir/VERDICTS.md), section "What a pass says".
+An expired decision is still a valid record. The verifier reports the deadline a record signs as history, with the time as the record signs it: `This decision allowed execution until <time>.` for a decision that allowed, and `This statement was valid until <time>.` for a statement. A record that is neither has no such line. It compares no window unless you give an instant: `--at YYYY-MM-DDTHH:MM:SSZ` adds one line saying whether the signed window was open or closed at that instant, and the exit status never depends on the window. A record of version 1 is different in one way: its key file can end a key's verification at an instant, so its verdict depends on the instant of verification, `--at` when given, else this machine's clock; every such pass names it (`key rule judged at <instant> (from --at)` or `(from this machine's clock)`), and so does every refusal by the key
+rule. An argument a verifier does not take is a usage error (exit status 2), never skipped: a mistyped `--at` cannot pass in silence. The same record presented twice passes twice, with the same lines: refusing a second use is the work of the issuing system, not of a verifier. To run these cases on the two records here, run `sh pass-test.sh`; its last line is `RESULT: PASS (every case as expected)`. The rule and every line a pass can end with are stated in [`elixir/VERDICTS.md`](elixir/VERDICTS.md), section "What a pass says".
 
 A pass does not prove the following, and this repository does not claim it.
 
@@ -237,11 +240,14 @@ Fields in the signed payload that a reader may ask about:
 
 ## Repository contents
 
+The list names the main files and folders; it is not every file (`SHA256SUMS` lists every file).
+
 ```
 verify.sh              the one command
 tamper-test.sh         negative tests
 checkpoint-test.sh     check 4 over the evaluation environment's checkpoint vectors
-pass-test.sh           what a pass says: the fixed sentence, the signed deadline, a time given with --at
+pass-test.sh           what a pass says: the fixed sentence, the signed deadline, a time given with --at, the
+                       instant a record of version 1 was judged at, lab-verify's signed verdict line
 expected-output.txt    the output of verify.sh
 CHANGELOG.md           what changed in each release
 record/
@@ -265,7 +271,7 @@ interop/
   verifiers/           one folder per verifier: the harness and how to build and run it
   vectors/             the two test-vector files, their provenance and licences
 elixir/                the Elixir receipt verifier, verify_receipt.exs, as the source of a Hex package
-conformance/           the conformance corpus every public verifier of these records runs: 2,369 cases, the
+conformance/           the conformance corpus every public verifier of these records runs: 2,744 cases, the
                        expected answers (cases.json), the one table of codes (codes.json), and run.sh, which runs
                        this kit's rows (the receipt verifier's, lab-verify's, verify_offline.py's, the scripts')
 tools/
@@ -273,6 +279,12 @@ tools/
   check-licence.py     checks the licence, the NOTICE, the source headers and the interop download pins
   check-stands-alone.py  checks that no file points at a private source tree, at one machine or at internal workflow,
                        and that the page says who operated the approver accounts, as the record's signed label does
+  check-kit-archive.py   checks a kit archive, file by file and mode by mode, against the tree of the tag it was made from
+  check-doc-claims.py    checks that the documents agree with the files that decide what they state: keys, release
+                       file names, versions, printed SHA-256 values, links
+SECURITY.md            how to report a vulnerability privately, and how to verify a release
+CONTRIBUTING.md        how to report a bug, propose a change, and what a change comes with
+GOVERNANCE.md          who maintains the repository and who decides
 PROVENANCE.md          where every file came from, with digests
 SHA256SUMS             SHA-256 of every file
 LICENSE                Apache License 2.0
@@ -292,7 +304,7 @@ Tested with Python 3.11.15 and 3.12.3 on Linux. A system-call trace of `verify.s
 
 Requisition is an authority of record for what AI agents and other automated actors are allowed to do. A consequential action is held until the approver accounts it requires have approved it, and the statements and decisions Requisition signs can be verified by a third party without access to the system that produced them. This repository shows that last property.
 
-An approval record for a consequential action may need to be relied on for many years. A record whose signature could be forged later is a record that could be rewritten later. That is the reason for the second, post-quantum signature on the records here, which Requisition adds in its evaluation environment.
+An approval record for a consequential action may need to be relied on for many years. A record whose signature could be forged later is a record that could be rewritten later. That is the reason for the second, post-quantum signature on the records here, which Requisition adds in its evaluation environment and, where an install switches it on, in a production release.
 
 The Requisition server is not open source. This verifier and these records are published so that the verification can be checked independently.
 
@@ -304,6 +316,14 @@ From release 0.4.0, the receipt verifiers (`verifier/verify_receipt.py` and the 
 python3 verifier/verify_receipt.py --receipt RECORD.json --registry KEYS.json --floor nss|commercial [--at TIME]
 python3 verifier/verify_receipt.py --receipt RECEIPT.json --registry KEYS.json --pq-required-from TIME
 ```
+
+From release 0.5.0, `verifier/lab-verify` and `verifier/verify_offline.py` read a record of version 1 too. `lab-verify --floor nss|commercial` runs `verify_receipt.py` on it and passes through any answer other than a pass, unchanged. On a pass it reads the signed bytes and holds them to two rules (the receipt verifiers hold both too, below): the family of version 1 (the signed `schema_version` `requisition.receipt.v1`, a `receipt_type` of the closed list of the twelve record kinds of version 1, the profile `production`; else `lab_record_family_unsupported`, exit 5, not judged) and the authority group of the record format (the statement and the allow decision carry the whole group, its approval rule, basis, requester, seats, approval records, authenticator classes and hands, and meet its consistency table; any other record, and a deny decision, carries none of it; else `lab_authority_group_inconsistent`, exit 1). It then checks the act against `--act-hash`; a pass is exit 0, `verdict_code: lab_v1_verified`, and prints the hands and the verdict the record signs; a record that binds no act (the approval, the enrolment record) is `lab_act_hash_absent`, exit 1, as its record of version 0 is. `verify_offline.py --floor nss|commercial`, given a key file of version 1 as `--registry` and `lab-verify` as `--lab-verify`, binds the record to the arguments as for version 0 (the approval and the enrolment record bind no act: `act_hash_mismatch`, exit 1), then runs `lab-verify`, and passes (exit 0) only on `lab_v1_verified`; any other answer is FAIL, exit 3, with its code. No signer set applies to a record of version 1, so `--accept-signer` with one is usage (exit 2), and so are the log checkpoint's flags. Both were run over records of version 1 that the evaluation environment's lab path wrote and over generated mutations of them and of their key file: they passed through every refusal of the receipt verifier unchanged, and refused, beyond it, the records that bind no act. Both refuse, with its class's code, each record that the evaluation environment never writes but signed with its own keys (so the receipt verifier passes each): an authority group changed one way, an evidence record given a member of it, a record of another kind, schema or profile.
+
+```sh
+python3 verifier/verify_offline.py --arguments ARGS.json --act-type TYPE --record RECORD.json --registry KEYS-V1.json --lab-verify verifier/lab-verify --floor nss|commercial
+```
+
+From release 0.5.0, the receipt verifiers hold the same two rules for a record of version 1 whose `receipt_type` is of the `requisition.` namespace (`lab_record_family_unsupported`, exit 5; `lab_authority_group_inconsistent`, exit 1), and a member `verdict` only where its kind signs one (a decision `allow` or `deny`, a refusal `refuse`); a record of another namespace is judged on its signatures alone, and its pass says so. Releases 0.4.0 and 0.4.1 judge the signatures and the key rule only: a pass of theirs says nothing about the family, the profile or the authority group. The envelope of version 1 is closed: a member beside `signed_payload`, `receipt_hash` and `signatures` is `envelope_malformed` in every verifier of this kit (0.4.0 and 0.4.1 pass such a record and do not show the member as signed). A record file that is a record and also holds one under `decision`, `statement`, `record` or `receipt`, or holds two there, is a usage error, `record_form_ambiguous`, in `verify_offline.py`, as in the libraries. `lab-verify` prints the signed verdict of a decision only.
 
 `--pq-required-from TIME` is the relying party's cutover instant for records of version 0: a record signed at or after it is refused, `pq_missing`, unless an ML-DSA-87 co-signature its signed metadata names covers its own signed bytes and verifies under a key of the key file valid when it was signed. Release 0.3.0 reads neither: it answers usage (exit 2) on a record of version 1 and on both flags. [`CHANGELOG.md`](CHANGELOG.md) lists every change of an answer.
 
@@ -317,7 +337,7 @@ The message of the tag `v0.1.0`, and the title of this page at that tag, said "t
 
 ## Licence
 
-From this release, the files of this repository that are its own are licensed under the [Apache License 2.0](LICENSE), copyright Sudo Apt Holdings LLC (Script Kitty OS & Labs); see [`NOTICE`](NOTICE).
+From release 0.2.0, the files of this repository that are its own are licensed under the [Apache License 2.0](LICENSE), copyright Sudo Apt Holdings LLC (Script Kitty OS & Labs); see [`NOTICE`](NOTICE).
 
 Earlier releases keep the licence they were published under: v0.1.0 is under the Requisition-Offline-Verifier Verification Licence 1.0.
 
@@ -325,8 +345,10 @@ The vendored ML-DSA library keeps its own licence: [`verifier/vendor/LICENSE.mld
 
 The test vectors in `interop/vectors/` keep their own licences: [`LICENSE.nist-acvp-server`](interop/vectors/LICENSE.nist-acvp-server) for the NIST ACVP file and [`LICENSE.wycheproof`](interop/vectors/LICENSE.wycheproof) for the Wycheproof file. [`THIRD-PARTY.md`](THIRD-PARTY.md) lists the files that keep their own licences.
 
-The release tag v0.1.0 is signed; [Signed releases](PROVENANCE.md#signed-releases) says how to check a release tag and which key signs it.
+The release tags are signed; [Signed releases](PROVENANCE.md#signed-releases) says which keys signed them and how to check one.
 
 ## Reporting a problem
 
-If verification fails on an unmodified copy, or you find an input that this verifier accepts and should refuse, please open an issue in this repository.
+If verification fails on an unmodified copy, please open an issue in this repository ([`CONTRIBUTING.md`](CONTRIBUTING.md)).
+
+If you find an input that this verifier accepts and should refuse, or any other suspected vulnerability, do not open a public issue: report it privately, as [`SECURITY.md`](SECURITY.md), "Reporting a vulnerability", describes.

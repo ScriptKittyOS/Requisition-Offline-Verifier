@@ -39,6 +39,7 @@ defmodule Derive do
   def outputs(root) do
     receipt = File.read!(Path.join(root, "sources/verify_receipt.exs"))
     checkpoint = File.read!(Path.join(root, "sources/verify_receipt_checkpoint.exs"))
+
     %{
       "lib/verify_receipt.ex" => from(receipt, "verify_receipt.exs", &receipt_body/1),
       "lib/log_checkpoint.ex" => from(checkpoint, "verify_receipt_checkpoint.exs", & &1),
@@ -51,7 +52,11 @@ defmodule Derive do
     sha = :crypto.hash(:sha256, text) |> Base.encode16(case: :lower)
     # the source's own SPDX and copyright lines come first, then the derivation line
     [spdx, copyright, rest2] = String.split(rest, "\n", parts: 3)
-    Enum.join([spdx, copyright, "# Derived by scripts/derive.exs from #{name}, sha256 #{sha}.", rename(transform.(rest2))], "\n")
+
+    Enum.join(
+      [spdx, copyright, "# Derived by scripts/derive.exs from #{name}, sha256 #{sha}.", rename(transform.(rest2))],
+      "\n"
+    )
   end
 
   defp receipt_body(text) do

@@ -23,6 +23,19 @@ defmodule RequisitionReceiptVerifier.HeldStateTest do
 
   defp state(origin, size, root), do: ~s({"origin": "#{origin}", "root": "#{root}", "size": #{size}}\n)
 
+  # what a pass writes: the state with log_keys, the SHA-384 (hex) of the log key that signed (the policy's one log key)
+  defp written(origin, size, root),
+    do: ~s({"log_keys": ["#{log_key()}"], "origin": "#{origin}", "root": "#{root}", "size": #{size}}\n)
+
+  defp log_key do
+    ["log " <> vkey] =
+      v("policies/main.policy") |> File.read!() |> String.split("\n") |> Enum.filter(&String.starts_with?(&1, "log "))
+
+    [_name, _id, blob] = String.split(vkey, "+", parts: 3)
+    <<1, public::binary-size(32)>> = Base.decode64!(blob)
+    Base.encode16(:crypto.hash(:sha384, public), case: :lower)
+  end
+
   @held_root "vX1RFFKiRnb279bwykftVy0s05z9ydtASwUGorAzVY0="
   @other_root "KgFy66vCKi4B8DJ2K6E47RHm8RH9eOPT5drI3ScP/nw="
 
@@ -66,7 +79,7 @@ defmodule RequisitionReceiptVerifier.HeldStateTest do
     {out, rc} = run(held, nil)
     assert rc == 0, out
     assert out =~ "log checkpoint: the held-state file now holds size 7"
-    assert File.read!(held) == state(origin(), 7, "KgFy66vCKi4B8DJ2K6E47RHm8RH9eOPT5drI3ScP/nw=")
+    assert File.read!(held) == written(origin(), 7, "KgFy66vCKi4B8DJ2K6E47RHm8RH9eOPT5drI3ScP/nw=")
     assert inode(held) != before, "the held-state file was rewritten in place, not replaced by a rename"
     assert File.ls!(dir) == ["held.json"]
   end
@@ -96,7 +109,7 @@ defmodule RequisitionReceiptVerifier.HeldStateTest do
     {out, rc} = run(held, state(origin(), 5, @other_root))
     assert rc == 0, out
     assert out =~ "log checkpoint: the held-state file now holds size 7"
-    assert File.read!(held) == state(origin(), 7, "KgFy66vCKi4B8DJ2K6E47RHm8RH9eOPT5drI3ScP/nw=")
+    assert File.read!(held) == written(origin(), 7, "KgFy66vCKi4B8DJ2K6E47RHm8RH9eOPT5drI3ScP/nw=")
   end
 
   @tag timeout: 300_000

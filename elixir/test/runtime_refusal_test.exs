@@ -65,8 +65,17 @@ defmodule RequisitionReceiptVerifier.RuntimeRefusalTest do
 
     System.cmd(
       "elixir",
-      ["-pa", Mix.Project.compile_path(), "-e", "RequisitionReceiptVerifier.CLI.main(System.argv())", "--",
-       "--receipt", Path.join(case_dir, "record.json"), "--registry", Path.join(case_dir, "keys.json")],
+      [
+        "-pa",
+        Mix.Project.compile_path(),
+        "-e",
+        "RequisitionReceiptVerifier.CLI.main(System.argv())",
+        "--",
+        "--receipt",
+        Path.join(case_dir, "record.json"),
+        "--registry",
+        Path.join(case_dir, "keys.json")
+      ],
       stderr_to_stdout: true,
       env: env
     )

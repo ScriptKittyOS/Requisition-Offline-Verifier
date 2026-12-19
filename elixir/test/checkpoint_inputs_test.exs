@@ -59,8 +59,17 @@ defmodule RequisitionReceiptVerifier.CheckpointInputsTest do
   defp run(record, flags) do
     System.cmd(
       "elixir",
-      ["-pa", Mix.Project.compile_path(), "-e", "RequisitionReceiptVerifier.CLI.main(System.argv())", "--",
-       "--receipt", record, "--registry", v(@manifest["registry"])] ++ flags,
+      [
+        "-pa",
+        Mix.Project.compile_path(),
+        "-e",
+        "RequisitionReceiptVerifier.CLI.main(System.argv())",
+        "--",
+        "--receipt",
+        record,
+        "--registry",
+        v(@manifest["registry"])
+      ] ++ flags,
       stderr_to_stdout: true
     )
   end
@@ -83,7 +92,9 @@ defmodule RequisitionReceiptVerifier.CheckpointInputsTest do
       max_concurrency: 4
     )
     |> Enum.flat_map(fn {:ok, {label, want, {out, rc}}} ->
-      if answered?(want, out, rc), do: [], else: ["#{label}: exit #{rc}, #{inspect(code(out))}; expected #{inspect(want)}"]
+      if answered?(want, out, rc),
+        do: [],
+        else: ["#{label}: exit #{rc}, #{inspect(code(out))}; expected #{inspect(want)}"]
     end)
   end
 
@@ -153,6 +164,7 @@ defmodule RequisitionReceiptVerifier.CheckpointInputsTest do
     runs =
       for {{file, member, value, name, want}, n} <- Enum.with_index(forms) do
         k = kase(name)
+
         fun =
           cond do
             member == "cosignature.signature" and value == :left_out -> &Map.put(&1, "cosignature", %{})
@@ -160,6 +172,7 @@ defmodule RequisitionReceiptVerifier.CheckpointInputsTest do
             value == :left_out -> &Map.delete(&1, member)
             true -> &Map.put(&1, member, value)
           end
+
         path = edit.(k[file], fun, "#{file}-#{n}.json")
         label = "#{member} of #{file} #{inspect(value)} (#{name})"
 

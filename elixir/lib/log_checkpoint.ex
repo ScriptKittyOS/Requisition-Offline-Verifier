@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Sudo Apt Holdings LLC (Script Kitty OS & Labs)
-# Derived by scripts/derive.exs from verify_receipt_checkpoint.exs, sha256 f94876964d8981d5cb09785efb224942cbeb9647f48b4cc6c80666a6d1e1dfc1.
+# Derived by scripts/derive.exs from verify_receipt_checkpoint.exs, sha256 8457d9fb9dc8ec99ca570966a0d7bfb85532a6d30065a10b1a0a7f7975809254.
 #
 # verify_receipt_checkpoint.exs -- the log checkpoint checks of verify_receipt.exs, loaded by it (Code.require_file)
 # only when a checkpoint flag is given, so a receipt checked without one compiles none of this. Not run on its own.
@@ -43,6 +43,8 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
   @flags ~w(--checkpoint --inclusion-proof --witness-policy --held-size --held-root --consistency-proof --key-transition --held-state --held-to-transition-proof)
   @leaf_tag "requisition.lab.log.leaf.v1\n"
   @transition_type "requisition.lab.log.key_transition.v0"
+  # the same record of record version 1: its endorsement names its own type
+  @transition_record_types [@transition_type, "requisition.log.key_transition.v1"]
   @v1_type <<0xFF>> <> "requisition.lab.log.checkpoint.v1/mldsa87"
   @transition_type_v1 "requisition.lab.log.key_transition.v1"
   @transition_v1_members Enum.sort(~w(type origin previous_checkpoint_size previous_checkpoint_root_sha384
@@ -50,6 +52,7 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
   # the tree of each log version: the length of a root and the name a proof gives it; the kind of its log keys
   @trees %{sha256: {32, "SHA-256", :ed25519}, sha384: {48, "SHA-384", :mldsa87_v1}}
   @decimal ~r/\A(0|[1-9][0-9]{0,17})\z/
+  @held_key ~r/\A[0-9a-f]{96}\z/
   @threshold ~r/\A[1-9][0-9]{0,17}\z/
   @hex4 ~r/\A[0-9a-f]{8}\z/
   # every byte a witness policy may not hold: all but printable ASCII (0x20 to 0x7E) and LF
@@ -334,7 +337,52 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
 
   # ------------------------------------------------------------------ the key transition
 
-  def transition(%{"type" => @transition_type_v1} = record, origin, logs, _decode) do
+  @doc "The SHA-384 (hex) of a log key's public bytes: the relying party's name for it in its held state."
+  def key_digest(key), do: Base.encode16(:crypto.hash(:sha384, key.public), case: :lower)
+
+  defp log_key(origin, kind, public, point \\ nil) do
+    type = if kind == :ed25519, do: <<1>>, else: @v1_type
+    key = %{name: origin, id: key_id(origin, type, public), kind: kind, public: public}
+    if point, do: Map.merge(key, point), else: key
+  end
+
+  @doc """
+  The key changes a --key-transition file gives, each read by change/4: one change (a JSON object), or the log's list
+  of its key changes (a JSON array of one or more, any order); {changes, listed}.
+  """
+  def changes([], _origin, _tree, _decode),
+    do: refuse("checkpoint_transition_unendorsed", "the list of key changes is empty")
+
+  def changes(records, origin, tree, decode) when is_list(records),
+    do: {Enum.map(records, &change(&1, origin, tree, decode)), true}
+
+  def changes(record, origin, tree, decode), do: {[change(record, origin, tree, decode)], false}
+
+  @doc """
+  One key change, read whole and its own signatures checked (which key may make it is THE LOG KEY'S CHAIN's,
+  key_chain/3): %{previous: the old key, new: the new key with the point (size, root) it was endorsed at}. A change of
+  the other log version than the checkpoint's is refused.
+  """
+  def change(record, origin, tree, decode) do
+    change =
+      case record do
+        %{"type" => @transition_type_v1} -> change_v1(record, origin)
+        _ -> change_v0(record, origin, decode)
+      end
+
+    {_length, _label, kind} = @trees[tree]
+
+    if change.new.kind != kind,
+      do:
+        refuse(
+          "checkpoint_transition_unendorsed",
+          "the key change is of log version #{if tree == :sha384, do: 0, else: 1}, the checkpoint of log version #{if tree == :sha256, do: 0, else: 1}"
+        )
+
+    change
+  end
+
+  defp change_v1(record, origin) do
     unendorsed = fn why -> refuse("checkpoint_transition_unendorsed", why) end
 
     {previous, new, endorsement, confirmation, size, root, point} =
@@ -358,45 +406,131 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
       <<0>> <>
         "#{@transition_type_v1}\n#{origin}\n#{size}\n#{root}\n#{fingerprint.(previous)}\n#{fingerprint.(new)}\n"
 
-    old = Enum.find(logs, &(&1.kind == :mldsa87_v1 and &1.public == previous and &1.name == origin))
-
-    if old == nil or not mldsa87_verify(endorsement, message, previous),
-      do: unendorsed.("the key change is not endorsed by a log key of log version 1 the witness policy names")
+    if not mldsa87_verify(endorsement, message, previous),
+      do: unendorsed.("the key change is not endorsed by the log key it names as the old one")
 
     if not mldsa87_verify(confirmation, message, new),
       do: unendorsed.("the key change is not confirmed by the new key it names")
 
-    {old, %{name: origin, id: key_id(origin, @v1_type, new), kind: :mldsa87_v1, public: new, size: size, root: point}}
+    %{previous: log_key(origin, :mldsa87_v1, previous), new: log_key(origin, :mldsa87_v1, new, %{size: size, root: point})}
   end
 
-  def transition(record, origin, logs, decode) do
+  defp change_v0(record, origin, decode) do
     unendorsed = fn why -> refuse("checkpoint_transition_unendorsed", why) end
 
-    {meta, previous, new, endorsement, size, root, point} =
+    {kind, meta, previous, new, endorsement, size, root, point} =
       with %{"signed_payload" => payload} when is_binary(payload) <- record,
-           {:ok, %{"receipt_type" => @transition_type, "metadata" => %{} = meta}} <- decode.(payload),
+           {:ok, %{"receipt_type" => kind, "metadata" => %{} = meta}} when kind in @transition_record_types <-
+             decode.(payload),
            ^origin <- meta["origin"],
-           previous when is_binary(previous) <- b64(meta["previous_public_key"]),
+           previous when is_binary(previous) and byte_size(previous) == 32 <- b64(meta["previous_public_key"]),
            new when is_binary(new) and byte_size(new) == 32 <- b64(meta["new_public_key"]),
            endorsement when is_binary(endorsement) <- b64(meta["endorsement"]),
            size when is_integer(size) and size >= 0 <- meta["previous_checkpoint_size"],
            root when is_binary(root) <- meta["previous_checkpoint_root_sha256"],
            point when is_binary(point) and byte_size(point) == 32 <- b64(root) do
-        {meta, previous, new, endorsement, size, root, point}
+        {kind, meta, previous, new, endorsement, size, root, point}
       else
         _ -> unendorsed.("the key-transition record does not name this log's origin, both keys and an endorsement")
       end
 
     _ = meta
-    old = Enum.find(logs, &(&1.public == previous and &1.name == origin))
 
     message =
-      <<0>> <> "#{@transition_type}\n#{origin}\n#{size}\n#{root}\n" <> Base.encode64(new) <> "\n"
+      <<0>> <> "#{kind}\n#{origin}\n#{size}\n#{root}\n" <> Base.encode64(new) <> "\n"
 
-    if old == nil or not RequisitionReceiptVerifier.Ed25519Strict.verify(endorsement, message, previous),
-      do: unendorsed.("the key change is not endorsed by a log key the witness policy names")
+    if not RequisitionReceiptVerifier.Ed25519Strict.verify(endorsement, message, previous),
+      do: unendorsed.("the key change is not endorsed by the log key it names as the old one")
 
-    {old, %{name: origin, id: key_id(origin, <<1>>, new), kind: :ed25519, public: new, size: size, root: point}}
+    %{previous: log_key(origin, :ed25519, previous), new: log_key(origin, :ed25519, new, %{size: size, root: point})}
+  end
+
+  @doc """
+  THE LOG KEY'S CHAIN (verify_receipt.py's checkpoint_key_chain, the same rule): a log key has one successor (two
+  different changes from one key: checkpoint_key_fork); from each start key the changes are followed in turn, at sizes
+  that do not go down, never back to a retired key; the chain's last key is the one that may sign. A change no chain
+  follows is refused, but for one of the log's list that leads to a start key (the history before it).
+  {logs, [{old, new} followed]}.
+  """
+  def key_chain(changes, listed, start) do
+    by_previous =
+      Enum.reduce(changes, %{}, fn change, acc ->
+        taken = Map.get(acc, change.previous.public)
+
+        if taken != nil and taken.new != change.new,
+          do:
+            refuse(
+              "checkpoint_key_fork",
+              "two key changes from the log key #{hex(change.previous.id)}: to #{hex(taken.new.id)} at size #{taken.new.size} and to #{hex(change.new.id)} at size #{change.new.size}; a log key has one successor"
+            )
+
+        Map.put(acc, change.previous.public, change)
+      end)
+
+    {logs, followed, used, moved} =
+      Enum.reduce(start, {[], [], MapSet.new(), 0}, fn key, {logs, followed, used, moved} ->
+        {current, chain, used, last} = follow(by_previous, key, MapSet.new([key.public]), [], used, nil)
+        {logs ++ [current], followed ++ chain, used, moved + if(last == nil, do: 0, else: 1)}
+      end)
+
+    if moved > 1, do: refuse("checkpoint_transition_unendorsed", "key changes from more than one log key")
+
+    rest = for {previous, change} <- by_previous, not MapSet.member?(used, previous), do: change
+    rest = if listed, do: history(rest, MapSet.new(start, & &1.public)), else: rest
+
+    case rest do
+      [] ->
+        {logs, followed}
+
+      [change | _] ->
+        refuse(
+          "checkpoint_transition_unendorsed",
+          "the key change from the log key #{hex(change.previous.id)} is not endorsed by a log key the witness policy names or the held state holds"
+        )
+    end
+  end
+
+  defp follow(by_previous, current, retired, chain, used, last) do
+    case Map.fetch(by_previous, current.public) do
+      :error ->
+        {current, chain, used, last}
+
+      {:ok, %{new: new}} ->
+        if MapSet.member?(retired, new.public),
+          do:
+            refuse(
+              "checkpoint_transition_unendorsed",
+              "the key change at size #{new.size} hands the log back to the key #{hex(new.id)}, which the chain retired"
+            )
+
+        if last != nil and new.size < last.size,
+          do:
+            refuse(
+              "checkpoint_transition_unendorsed",
+              "the key change at size #{new.size} follows the key change at size #{last.size}"
+            )
+
+        follow(by_previous, new, MapSet.put(retired, new.public), chain ++ [{current, new}], MapSet.put(used, current.public), new)
+    end
+  end
+
+  # the changes of the log's list that lead to a start key (the history before it) are dropped; the rest is returned
+  defp history(rest, reached) do
+    case Enum.split_with(rest, &MapSet.member?(reached, &1.new.public)) do
+      {[], rest} -> rest
+      {earlier, rest} -> history(rest, Enum.reduce(earlier, reached, &MapSet.put(&2, &1.previous.public)))
+    end
+  end
+
+  @doc "THE HELD LOG KEYS: each digest the held state names is a key the policy or a key change given carries."
+  def held_keys(digests, known, origin) do
+    Enum.map(digests, fn digest ->
+      Enum.find(known, &(key_digest(&1) == digest and &1.name == origin)) ||
+        refuse(
+          "checkpoint_no_trusted_signature",
+          "the held state names the log key #{digest}, which neither the witness policy nor a key change given carries"
+        )
+    end)
   end
 
   # ------------------------------------------------------------------ the cosigned note
@@ -470,6 +604,18 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
 
   # The member cosignature is a text, or an object whose member signature is that text; a record file without the
   # member has none. A member written as null, or an object without signature, is present and neither.
+  # A record of version 1 (signed_payload, receipt_hash, signatures): its leaf is the 48 bytes of its SHA-384 receipt
+  # hash, which must be the SHA-384 of its signed bytes.
+  def leaf(%{"signatures" => _} = receipt) do
+    digest = receipt["receipt_hash"]
+    payload = receipt["signed_payload"]
+
+    if is_binary(digest) and is_binary(payload) and digest =~ ~r/\A[0-9a-f]{96}\z/ and
+         digest == Base.encode16(:crypto.hash(:sha384, payload), case: :lower),
+       do: Base.decode16!(digest, case: :lower),
+       else: refuse("checkpoint_leaf_malformed", "the record of version 1's receipt_hash is not the SHA-384 of its signed bytes")
+  end
+
   def leaf(receipt) do
     cosignature =
       case Map.fetch(receipt, "cosignature") do
@@ -574,9 +720,12 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
 
   # ------------------------------------------------------------------ the inputs and the checks
 
-  @doc "The held {size, root, origin or nil} the relying party gives, or nil."
+  @doc """
+  The held {size, root, origin or nil, log keys or nil} the relying party gives, or nil. The held state's log_keys,
+  where the member is written, is a list of one or more distinct SHA-384 digests (hex) of log keys.
+  """
   def held(opts, read_json) do
-    {size, root_text, origin} =
+    {size, root_text, origin, keys} =
       cond do
         Map.has_key?(opts, "--held-state") ->
           if Map.has_key?(opts, "--held-size") or Map.has_key?(opts, "--held-root"),
@@ -586,8 +735,22 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
             {:absent} ->
               throw({:held, nil})
 
-            {:ok, %{"origin" => origin, "size" => size, "root" => root}} when is_binary(origin) and is_integer(size) ->
-              {Integer.to_string(size), root, origin}
+            {:ok, %{"origin" => origin, "size" => size, "root" => root} = state}
+            when is_binary(origin) and is_integer(size) ->
+              case Map.fetch(state, "log_keys") do
+                :error ->
+                  {Integer.to_string(size), root, origin, nil}
+
+                {:ok, [_ | _] = keys} ->
+                  if not (Enum.all?(keys, &(is_binary(&1) and Regex.match?(@held_key, &1))) and
+                            length(Enum.uniq(keys)) == length(keys)),
+                     do: usage("the held-state file's log_keys is not a list of the SHA-384 (hex) of one or more log keys, each once")
+
+                  {Integer.to_string(size), root, origin, keys}
+
+                {:ok, _other} ->
+                  usage("the held-state file's log_keys is not a list of the SHA-384 (hex) of one or more log keys, each once")
+              end
 
             {:ok, _other} ->
               usage("the held-state file is not {\"origin\", \"root\", \"size\"}")
@@ -600,7 +763,7 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
           if not (Map.has_key?(opts, "--held-size") and Map.has_key?(opts, "--held-root")),
             do: usage("--held-size and --held-root go together")
 
-          {opts["--held-size"], opts["--held-root"], nil}
+          {opts["--held-size"], opts["--held-root"], nil, nil}
 
         true ->
           throw({:held, nil})
@@ -612,7 +775,7 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
               byte_size(root) in [32, 48]),
        do: usage("a held size is a decimal of at least 1, and a held root a base64 SHA-256 or SHA-384 hash")
 
-    {String.to_integer(size), root, origin}
+    {String.to_integer(size), root, origin, keys}
   catch
     {:held, nil} -> nil
   end
@@ -685,7 +848,7 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
     {root_length, label, log_kind} = @trees[tree]
 
     case i.held do
-      {_size, root, _origin} when byte_size(root) != root_length ->
+      {_size, root, _origin, _keys} when byte_size(root) != root_length ->
         usage(
           "the held root is not a #{label} root, the root of the checkpoint's tree (log version #{if tree == :sha256, do: 0, else: 1})"
         )
@@ -697,16 +860,42 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
     # the log keys of the checkpoint's log version (the policy's keys of the other version sign another text)
     version_logs = Enum.filter(policy.logs, &(&1.kind == log_kind))
 
-    {logs, transition_lines, point} =
+    {changes, listed} =
       case i.transition do
-        {:given, record} ->
-          {old, new} = transition(record, note.origin, version_logs, decode)
+        {:given, document} -> changes(document, note.origin, tree, decode)
+        :not_given -> {[], false}
+      end
 
-          {Enum.map(version_logs, &if(&1 == old, do: new, else: &1)),
-           ["key transition at size #{new.size}: the log key #{hex(old.id)} endorsed the key #{hex(new.id)}"], new}
+    # THE HELD LOG KEYS: a held state that names the log keys that signed it starts the chain from them, and the
+    # witness policy's log keys are not read
+    {start, held_lines} =
+      case i.held do
+        {_size, _root, origin, keys} when keys != nil ->
+          if origin != nil and origin != note.origin,
+            do: usage("the held-state file is for the log #{inspect(origin)}, not #{inspect(note.origin)}")
 
-        :not_given ->
-          {version_logs, [], nil}
+          known = version_logs ++ Enum.flat_map(changes, &[&1.previous, &1.new])
+          keys = held_keys(keys, known, note.origin)
+
+          {keys,
+           ["the held state names the log key(s) #{Enum.map_join(keys, ", ", &hex(&1.id))}; the witness policy's log keys are not read"]}
+
+        _ ->
+          {version_logs, []}
+      end
+
+    {logs, transition_lines, point} =
+      case changes do
+        [] ->
+          {start, [], nil}
+
+        _ ->
+          {logs, followed} = key_chain(changes, listed, start)
+
+          {logs,
+           Enum.map(followed, fn {old, new} ->
+             "key transition at size #{new.size}: the log key #{hex(old.id)} endorsed the key #{hex(new.id)}"
+           end), if(followed == [], do: nil, else: elem(List.last(followed), 1))}
       end
 
     cosigners = cosigned(policy, note, logs)
@@ -719,8 +908,9 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
     lines =
       ["origin #{note.origin}, size #{note.size}, root #{tree} #{Base.encode64(note.root)}" <>
          if(tree == :sha256, do: "", else: " (log version 1)")] ++
+        held_lines ++
         transition_lines ++
-        Enum.map(logs, &"signed by the log key #{&1.name}+#{hex(&1.id)}") ++
+        Enum.map(logs, &"signed by the log key #{&1.name}+#{hex(&1.id)}, public key SHA-384 #{key_digest(&1)}") ++
         ["witness quorum #{policy.quorum} met; cosigned by #{witnesses}"]
 
     document = i.inclusion
@@ -748,23 +938,23 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
 
     held_line =
       case held do
-        {_size, _root, origin} when origin != nil and origin != note.origin ->
+        {_size, _root, origin, _keys} when origin != nil and origin != note.origin ->
           usage("the held-state file is for the log #{inspect(origin)}, not #{inspect(note.origin)}")
 
         nil ->
           start = if i.state, do: "the held-state file is absent: nothing held", else: "no held size given"
           "#{start}: a checkpoint older than a size the relying party holds is not refused"
 
-        {m, _root, _origin} when note.size < m ->
+        {m, _root, _origin, _keys} when note.size < m ->
           refuse("checkpoint_older_than_held", "the checkpoint's size #{note.size} is below the held size #{m}")
 
-        {m, root, _origin} when note.size == m ->
+        {m, root, _origin, _keys} when note.size == m ->
           if note.root != root,
             do: refuse("checkpoint_split_view_at_held_size", "size #{m}: the checkpoint's root is not the held root")
 
           "not older than the held size #{m}: the same root"
 
-        {m, root, _origin} ->
+        {m, root, _origin, _keys} ->
           document =
             case i.consistency do
               {:given, document} ->
@@ -783,7 +973,7 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
       end
 
     lines = lines ++ [held_line, "all checks held: inclusion, witness quorum, not older than the held size"]
-    {:ok, Enum.map(lines, &("log checkpoint: " <> &1)), note}
+    {:ok, Enum.map(lines, &("log checkpoint: " <> &1)), Map.put(note, :log_keys, Enum.sort(Enum.map(logs, &key_digest/1)))}
   catch
     {:refused, code, message} -> {:refused, code, message}
     {:usage, message} -> {:usage, message}
@@ -793,7 +983,7 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
   # the new key signs only checkpoints at or after the point the old key endorsed it at, and at that point the endorsed
   # root; a held tree older than that point must be proven extended by the endorsed tree, and is then checked from it.
   # The held-state file's log is compared first.
-  defp after_transition(_point, note, {_size, _root, origin}, _proof) when origin != nil and origin != note.origin,
+  defp after_transition(_point, note, {_size, _root, origin, _keys}, _proof) when origin != nil and origin != note.origin,
     do: usage("the held-state file is for the log #{inspect(origin)}, not #{inspect(note.origin)}")
 
   defp after_transition(nil, _note, held, _proof), do: {held, []}
@@ -806,10 +996,10 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
       do: refuse("checkpoint_transition_root_mismatch", "size #{point.size}: the checkpoint's root is not the root the key transition names")
 
     case held do
-      {m, root, _origin} when m == point.size and root != point.root ->
+      {m, root, _origin, _keys} when m == point.size and root != point.root ->
         refuse("checkpoint_split_view_at_held_size", "size #{m}: the root the key transition names is not the held root")
 
-      {m, root, origin} when m < point.size ->
+      {m, root, origin, keys} when m < point.size ->
         document =
           case held_proof do
             {:given, document} ->
@@ -831,7 +1021,7 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
               "the tree the key transition names at size #{point.size} does not extend the held tree of size #{m}"
             )
 
-        {{point.size, point.root, origin},
+        {{point.size, point.root, origin, keys},
          [
            "held size #{m} is below the key transition at size #{point.size}: the transition's tree extends the held tree " <>
              "(RFC 9162 consistency proof #{m} -> #{point.size}, --held-to-transition-proof); the checkpoint is " <>
@@ -843,9 +1033,10 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
     end
   end
 
-  @doc "The held-state file's text for a checkpoint (the same bytes as verify_receipt.py's)."
+  @doc "The held-state file's text for a checkpoint (the same bytes as verify_receipt.py's), with its log keys."
   def state_text(note) do
-    ~s({"origin": #{json_string(note.origin)}, "root": "#{Base.encode64(note.root)}", "size": #{note.size}}\n)
+    keys = Enum.map_join(note.log_keys, ", ", &~s("#{&1}"))
+    ~s({"log_keys": [#{keys}], "origin": #{json_string(note.origin)}, "root": "#{Base.encode64(note.root)}", "size": #{note.size}}\n)
   end
 
   # json.dumps's default: ASCII only, "\uXXXX" escapes (surrogate pairs above the BMP)

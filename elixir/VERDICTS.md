@@ -610,7 +610,8 @@ the accepted form; nothing is converted. The start is compared first. A record t
 compared, and the line says so. A start or an end that is present and is not an instant is never compared, and the
 line names it. A record with no window answers `No time was compared: this record carries no execution window.`
 
-**The exit never depends on a time.** Every row below exits `0`, whether its window was open, closed or not
+**The exit never depends on the window's time.** (The key rule of a record of version 1 is another matter: its
+key's `verify_until` is compared with the instant of verification, "Record version 1".) Every row below exits `0`, whether its window was open, closed or not
 compared: an expired decision is still a valid record. The same record given twice gets the same answer twice
 (a test runs it twice through each verifier, without the flags of the evaluation environment's log checkpoint
 check): protection against replay is not the verifier's.
@@ -751,8 +752,8 @@ A receipt with a member `signatures` is a record of version 1 (the record format
 digits), each line `{key_id, algorithm, signature}`. A key file entry of version 1 carries `algorithm` (`mldsa87`
 or `ecdsa_p384`), `public_key` (canonical base64 of the raw key), `public_key_fingerprint` (the SHA-384 of the raw
 key, lower-case hex), `valid_from`, `sign_until`, `verify_until`, `status`, `status_changed_at` and `signer`. No row of
-"The table" is a record of version 1; the conformance corpus's classes `V1` and `CUT` are its rows, run through both
-verifiers. It is judged under the relying party's floor, `--floor`:
+"The table" is a record of version 1; the conformance corpus's classes `V1`, `CUT`, `V1D` and `V1F` are its rows, run
+through both verifiers (`V1D` and `V1F` over records the issuing system itself wrote and signed). It is judged under the relying party's floor, `--floor`:
 
 | floor | the lines that decide | a pass |
 |---|---|---|
@@ -764,7 +765,7 @@ The order of the checks; the first refusal is the verdict:
 | step | refusal | exit |
 |---|---|---|
 | the floor | none given: `floor_missing`; neither `nss` nor `commercial` (exactly): `floor_unknown` | `2` |
-| the envelope | `signed_payload` or `receipt_hash` not text, `signatures` not a list of objects whose `key_id`, `algorithm` and `signature` are text, or a member `signature` or `key_id` of version 0 beside them: `envelope_malformed` | `1` |
+| the envelope | `signed_payload` or `receipt_hash` not text, `signatures` not a list of objects whose `key_id`, `algorithm` and `signature` are text, or any member beside the three. THE ENVELOPE OF VERSION 1 IS CLOSED: a member beside `signed_payload`, `receipt_hash` and `signatures` (a displayed `verdict`, kind, status or sequence, a co-signature, a note, a public key, a member `signature` or `key_id` of version 0, a null) is no part of the record and is never shown as one: `envelope_malformed` | `1` |
 | the receipt hash | not the SHA-384 of the signed bytes: `receipt_hash_mismatch` | `1` |
 | the key file | `entries` not a list: `registry_missing_key` | `5` |
 | each line, in the order of the envelope | a `key_id` that is the empty text (it names no key, as for version 0), or one the key file does not name: the line is not looked at | |
@@ -780,10 +781,17 @@ The order of the checks; the first refusal is the verdict:
 | | signed bytes over 4,096 bytes: `signed_bytes_over_bound` | `1` |
 | | the signature does not verify (ML-DSA-87: the pure form, the empty context; ECDSA P-384 with SHA-384, `s` and `n - s` alike: there is no low-S rule): `signature_invalid` | `1` |
 | the floor's lines | an algorithm the floor names with no line that verified: `required_line_missing` | `5` |
+| the family | for a signed `receipt_type` that is not text, or that starts with `requisition.` and is not of the family of version 1 (the signed `schema_version` `requisition.receipt.v1`, a `receipt_type` of the twelve record kinds of version 1, `metadata.profile` `production`): `lab_record_family_unsupported`, not judged, never accused. A `receipt_type` of another namespace (the issuing system's own production receipts) is judged on its signatures alone, and its pass says that no family or authority group rule was judged | `5` |
+| the authority group | for a record of the family: the statement and the allow decision carry the whole authority group and meet the record format's consistency table; any other record, and a deny decision, carry no member of it; no record carries `hands_evidence`; a member `verdict` is signed by its kind only (a decision signs `allow` or `deny`, a refusal `refuse`, no other kind one): else `lab_authority_group_inconsistent`, the code lab-verify, requisition-aws's chain check and requisition-ts give the same record | `1` |
 
-The instant of verification is `--at` when given, else the machine's clock, read once. `--allow-classical-only`
-changes no verdict of version 1 (a pass says so). Log checkpoint flags given with a record of version 1, and `--floor`
-given with one of version 0, exit `2`. When an ML-DSA-87 signature is to be checked and the runtime cannot check it
+The instant of verification is `--at` when given, else the machine's clock, read once: a record of version 1's verdict
+DOES depend on it (`key_verification_ended`), so every pass and every refusal of the key rule names it, `key rule
+judged at <instant> (from --at)` or `(from this machine's clock)`, and a pass's window line never says that no time
+was compared: with no `--at` it says `No execution window was compared`. A pass also names the family it judged. `--allow-classical-only`
+changes no verdict of version 1 (a pass says so). Log checkpoint flags given with a record of version 1 are judged
+once the record passes, as for one of version 0 (CHECKPOINTS.md: its leaf in the evaluation environment's log is its
+receipt hash); a witness policy that does not read is a usage error, exit `2`, before the record is judged. `--floor` given with
+a record of version 0 exits `2`. When an ML-DSA-87 signature is to be checked and the runtime cannot check it
 (as in "The cutover instant"), the answer is exit `2`, `verdict_code: mldsa87_unavailable_in_runtime`.
 
 What checks each signature. `verify_receipt.py`: ML-DSA-87 by `vendor/mldsa.py` beside it (mldsa 1.0.1, loaded by its

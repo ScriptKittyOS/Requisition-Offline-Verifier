@@ -128,5 +128,19 @@ if grep -qxF "runs 1 rc 2 names the kit file False modes 600 700" "$dir/output.t
   echo "ok          lab-verify with verify_receipt.py swapped after its pin check -> the checked bytes ran (exit 2), as expected"
 else echo "UNEXPECTED  lab-verify with verify_receipt.py swapped after its pin check: $(tr '\n' '|' < "$dir/output.txt")"; bad=1; fi
 
+# the words of a refusal: a statement of version 1 that lacks one member of the authority group is refused with the
+# text that names the member (the verdict code alone cannot tell this refusal from the next check's)
+if python3 -I -c '
+import runpy, sys
+ns = runpy.run_path(sys.argv[1], run_name="detail_check")
+group = ns["V1_GROUP"]
+for gone in group:
+    said = ns["v1_authority_fault"]({"receipt_type": "requisition.statement.v1"}, {n: 0 for n in group if n != gone})
+    assert said.endswith("and it lacks " + gone), (gone, said)
+print("a statement lacking each of the %d members of the authority group is refused naming it" % len(group))
+' "$here/verifier/verify_receipt.py" > "$work/detail.txt" 2>&1; then
+  echo "ok          a statement that lacks one member of the authority group -> the refusal names that member, as expected"
+else echo "UNEXPECTED  a statement that lacks one member of the authority group: $(tr '\n' '|' < "$work/detail.txt")"; bad=1; fi
+
 if [ "$bad" -eq 0 ]; then echo "RESULT: PASS (the untouched copy verifies; every tampered copy is refused)"; else echo "RESULT: FAIL"; fi
 exit "$bad"

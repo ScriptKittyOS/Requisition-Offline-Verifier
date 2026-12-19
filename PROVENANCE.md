@@ -18,17 +18,20 @@ The public key file was written on the signing host from the answers of AWS KMS 
 keys. Before publication the two public keys in it were compared with `GetPublicKey` answers fetched
 separately, as the account that owns the keys.
 
-## Release 0.3.0
+## Release 0.5.0
 
-The verifier files of this release (the table below) are their sources after the changes of release 0.3.0: one set
-of rules shared by every public verifier of these records, pinned by the conformance corpus in `conformance/`. As
-before, the source commits are identified by each file's SHA-256 in the tables. What changed is in `CHANGELOG.md`.
+The verifier files of this release (the table below) are their sources after the changes of releases 0.3.0 to 0.5.0: one
+set of rules shared by every public verifier of these records, pinned by the conformance corpus in `conformance/`. As
+before, the source commits are identified by each file's SHA-256 in the tables. What each release changed is in
+`CHANGELOG.md`.
 
-- `conformance/` is the conformance corpus: 2,369 cases with `cases.json`, the one code table `codes.json`, and
-  `MANIFEST.sha256` (`6d5f7a94becdc10e5d19570dedc82fa29a7a7efb61f55301b1aa33cb8602a76c`), the same bytes as the copies in the requisition-aws and requisition-ts repositories. Its
-  files are written by `conformance/tools/build.py` from a public seed text; every key in it is synthetic.
+- `conformance/` is the conformance corpus: 2,744 cases with `cases.json`, the one code table `codes.json`, and
+  `MANIFEST.sha256` (`1df22c2be0719922744d841f867680795dbb2b2bcf14623d0b020f8fffdc7d57`), the same bytes as the copies in the requisition-aws and requisition-ts repositories. Its
+  files are written by `conformance/tools/build.py` from a public seed text, every key of them synthetic, except the
+  records under `conformance/cases/m-commercial/` and `m-nss/`, which the issuing system wrote under the test keys of
+  its own test suite (`conformance/README.md`, "Minted records"); `build.py` lists those bytes as they are.
 - `conformance/run.sh` runs it through this kit's verifiers with `tools/conformance_run.py`, which is, byte for byte,
-  the runner of Requisition's and requisition-aws's own tests (SHA-256 `2be818c63e62435e4f635999d33ef313fa8543d26f7ead760cecd3a549b1a1d7`).
+  the runner of Requisition's and requisition-aws's own tests (SHA-256 `131a99ccd9c87cfc65d76deb4cb5a065d045ff6720677e3a2f67adf8190ebba5`).
   It gives a record row's file bytes to the library's own reader (`requisition_aws.gate.read_record_file`) and reads
   none of the record itself: a library without a rule of the corpus fails its rows.
 - The kit's tag `v0.2.0` refuses the records the evaluation environment has signed since 2026-11-19, whose `hands`
@@ -42,26 +45,28 @@ history.
 
 | File | Source path | Source commit | SHA-256 | Changes |
 |---|---|---|---|---|
-| `verifier/verify_offline.py` | `bin/verify_offline.py` (requisition-aws) | see the note below the table | `0950b5c7e550a46f6d27c0fc7cbe5c8204b235b88ad86baaa5ca234da5c0f486` | none |
-| `verifier/lab-verify` | `bin/lab-verify` (requisition) | see the note below the table | `5441560c712b0a51f4e2695a8d62231a174a3bc401beadae13779ffe74c3b658` (source file: `66fc35e92aa3c9e8add160519cd116d967ae59bae7d4c486e8b386e3e7c93072`) | one: see below |
-| `verifier/verify_receipt.py` | `bench/holytrinity-v2/verifier/verify_receipt.py` (requisition) | see the note below the table | `e43c2632694c28a5cca2ddadcd911de75d637b93285d548cab57c9f4e53e546e` | none |
+| `verifier/verify_offline.py` | `bin/verify_offline.py` (requisition-aws) | see the note below the table | `88b188465c1dc7c5c161d48a783355711c8258a1c60741921a43dd81cc9ebbd5` | none |
+| `verifier/lab-verify` | `bin/lab-verify` (requisition) | see the note below the table | `23f6470323b1dd37346d6cabbeeddc9def8ab41de2010ae42eca4d16a73145e1` (the source file's is given below the table) | one: see below |
+| `verifier/verify_receipt.py` | `bench/holytrinity-v2/verifier/verify_receipt.py` (requisition) | see the note below the table | `f811c80835be590b48eba15b46e953f142de374bdb9c9599f37b5129a20fb274` | none |
 | `verifier/vendor/mldsa.py` | mldsa-py 1.0.1, `src/mldsa/mldsa.py` | upstream release | `0e8885d01ed76919f3152caa160f90949c03efc6a3748865aaf4beb2737c7a4a` | none |
 | `verifier/vendor/LICENSE.mldsa` | mldsa-py 1.0.1, `LICENSE` | upstream release | `74b344a43288283ca7896b38d859bd6b91035110bb9c69856afbc60a01ff65e4` | none |
 
-**The source of the three files.** Each is its source file after the changes for the next release ("Changes to the
-verifier for the next release" below), which follow the changes of 2026-11-19 that state what a pass says and refuse an
+**The source of the three files.** Each is its source file after the changes of releases 0.3.0, 0.4.0 and 0.5.0 ("Changes to the
+verifier from the files of 2026-11-19 to release 0.5.0" below), which follow the changes of 2026-11-19 that state what a pass says and refuse an
 argument a verifier does not take ("Changes to the verifier on 2026-11-19" below): `bin/lab-verify` and `verify_receipt.py` of the requisition
 repository, and `bin/verify_offline.py` of the requisition-aws repository. The change of 2026-11-19 follows
 requisition's main history of 2026-11-17 and `33862dab6f62` in requisition-aws's (the commit that requisition-aws's
 public first commit was exported from); the commits of both changes are identified here by the files' SHA-256 in the
 table (for `lab-verify`, the source file's).
 
+The source file of `lab-verify` has the SHA-256 `6578b4ea3c179b242e058e31bd048ea5854115eb4e3afcaa830ac50ec0d1eba4`.
+
 **The one change.** In its source tree `lab-verify` finds `verify_receipt.py` at
 `../bench/holytrinity-v2/verifier/`. Here the two files sit in one directory, so the constant that holds
 that path was changed. Nothing else differs. The complete difference from the source file:
 
 ```diff
-228,234c228
+266,272c266
 < VERIFIER = os.path.join(
 <     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 <     "bench",
@@ -332,14 +337,15 @@ All three files
 
 `pass-test.sh`, which runs these cases on the two records here, and `elixir/test/pass_lines_test.exs` were written for
 this repository. `elixir/test/pass_lines_vectors.v1.json` is the file `requisition_pass_lines_vectors.v1.json` of the
-requisition repository, unchanged. On 2026-11-19 it held 73 rows, SHA-256
-`c8b57535c04af998156766985db3ffbbbf18bc6e64cae9c824e6835a3e726970`; the copy for the next release holds 75, SHA-256
+requisition repository, unchanged. On 2026-11-19 it held 73 rows; the copy of release 0.3.0 and this copy hold 75, SHA-256
 `7c4c09dbb80ee13ef793895323724e9064c277812771370072000933c553d338`.
 
-### Changes to the verifier for the next release
+### Changes to the verifier from the files of 2026-11-19 to release 0.5.0
 
 Each line is a difference between the files of 2026-11-19 and the ones in the tables above. A line says "measured"
-when it was checked by running the files, and "read in the code" otherwise.
+when it was checked by running the files, and "read in the code" otherwise. The items of this section came with releases 0.3.0, 0.4.0 and 0.5.0; `CHANGELOG.md` says which. (Measured against the
+published tags: this section is in the file of release 0.3.0, the paragraph on a co-signature member beside the record in an
+answer is first in the file of release 0.4.0, and the blocks from "What a pass says" on are first in the file of release 0.5.0.)
 
 The evaluation environment's log checkpoint check (`verify_receipt.py`, and the Elixir verifier in `elixir/`)
 
@@ -387,16 +393,16 @@ The evaluation environment's log checkpoint check (`verify_receipt.py`, and the 
 
 - A co-signature beside the record is given when `--cosignature` is given or the member `cosignature` is written
   beside the record in an answer of the evaluation environment, whatever JSON value it holds. The file of 2026-11-19
-  read a `null` there as no co-signature and passed, where it refused `false`, `0`, `true`, `[]` and `{}`; this one
-  refuses the `null` too: with the checkpoint flags of the evaluation environment `checkpoint_leaf_malformed`, without
+  read a `null` there as no co-signature and passed, where it refused `false`, `0`, `true`, `[]` and `{}`; the file of release 0.3.0
+  refused the `null` too: with the checkpoint flags of the evaluation environment `checkpoint_leaf_malformed`, without
   them "co-signature: not a four-field envelope" and a FAIL (measured: `checkpoint-test.sh`, 2 runs over the
-  evaluation environment's vectors that exit 0 with the file of 2026-11-19 and end in a FAIL with this one).
-  In the next release, 0.4.0 (the version its `CHANGELOG.md` entry and the Elixir package give), only
+  evaluation environment's vectors that exit 0 with the file of 2026-11-19 and end in a FAIL with the file of release 0.3.0).
+  Since release 0.4.0 (the version its `CHANGELOG.md` entry and the Elixir package give), only
   `--cosignature` is a given co-signature whatever it holds: the member beside the record in an
   answer is read by the record format's rule ("null, empty or another type is no co-signature"), as the libraries
   read it, so a value there that is not a four-field envelope is no co-signature and the record passes as with no
   member (measured: `checkpoint-test.sh`, its 18 runs of such an answer end in a FAIL with the file of 0.3.0, which
-  refuses them, and pass with this one).
+  refused them, and pass with this one).
 
 `verifier/verify_receipt.py` and the Elixir verifier
 
@@ -419,12 +425,51 @@ All three files, and the Elixir verifier
   it. For such a record of the evaluation environment `verify_offline.py` accepts that answer only with exit 7 and
   checks the ML-DSA-87 signature itself, as before (read in the code; no record here is of that kind). When
   `lab-verify` gives the expected code with another status, the FAIL line of `verify_offline.py` names that status.
-- The signed `hands` label is accepted in four spellings: the two values as signed from the next release, and the
-  same two as records signed before it spell them, which end in a reference number of the project
-  (`HANDS_VALUES_EARLIER`). A record is judged alike under either spelling of a value. The two records here carry the
+- The signed `hands` label is accepted in four spellings: the two values, and the same two in the earlier spelling, which ends in a reference number of
+  the project (`HANDS_VALUES_EARLIER`). A record is judged alike under either spelling of a value. The two records here carry the
   first value in its earlier spelling, and their answers did not change (measured: `verify.sh`, `expected-output.txt`);
   a record of the evaluation environment's vectors signed with the later spelling passes (measured:
   `checkpoint-vectors/records/forked-transition-1.json` through `verify_offline.py`).
+
+What a pass says (`verify_receipt.py`, the Elixir verifier in `elixir/`, and the same block in `lab-verify` and `verify_offline.py`)
+
+- A statement of record version 1 (signed `receipt_type` `requisition.statement.v1`, with `exp` and no `verdict`) is
+  reported as a statement: "This statement was valid until" its `exp`, and with `--at` whether its window was open,
+  as for a lab statement (`requisition.lab.statement.v0`). Before, the pass said that the record carries no execution
+  window. No verdict and no exit changed. `lab-verify` and `verify_offline.py` of that change read records of version 0
+  only; they carry the block because the rule is one text in every verifier.
+
+Records of version 1 (`lab-verify` and `verify_offline.py`)
+
+- `lab-verify` takes `--floor nss|commercial`. A record with a member `signatures` is judged by `verify_receipt.py`
+  under that floor and `--at`; any answer of it other than exit 0 is passed through unchanged. On exit 0 it reads the
+  signed bytes: a schema, profile or kind not of the closed list of the twelve record kinds of version 1 is
+  `lab_record_family_unsupported`, exit 5; an authority group other than the record format's (the statement and the
+  allow decision carry the whole group and meet its consistency table, any other record carries none of it) is
+  `lab_authority_group_inconsistent`, exit 1. It then checks the act against `--act-hash` (the approval and the
+  enrolment record bind none: `lab_act_hash_absent`, exit 1); a pass is exit 0, `verdict_code: lab_v1_verified`.
+  `--accept-signer` or a checkpoint flag with a record of version 1, and `--floor` with a record of version 0, are
+  usage, exit 2. The file before this change answered a record of version 1 by its missing `signature` member, a
+  usage error (read in the code). Measured: over cases of records of version 1 written by the evaluation
+  environment's lab path and generated mutations of them and of their key file, `lab-verify` passed through every
+  refusal of `verify_receipt.py` unchanged and refused, beyond it, the records that bind no act; over records the
+  evaluation environment never writes, signed by its keys, it refused each with its class's code.
+- `verify_offline.py` takes `--floor`. Given a record of version 1 (bare, or under `statement`, `decision` or
+  `record`) and a key file of version 1 as `--registry`, it binds the record to the arguments as for version 0, then
+  runs `lab-verify` with the floor, and passes (exit 0) only on `lab_v1_verified`; another answer is FAIL, exit 3, with
+  its code, and its usage answer exit 2. `--cosignature`, `--accept-signer` and the checkpoint flags with a record of
+  version 1 are usage. Measured over the same cases and records: `lab-verify`'s answer on every one.
+- `verify_receipt.py` and the Elixir verifier: the envelope of version 1 is closed (a member beside `signed_payload`,
+  `receipt_hash` and `signatures` is `envelope_malformed`, exit 1); for a `receipt_type` of the `requisition.`
+  namespace (or none that is text) the family of version 1 (`lab_record_family_unsupported`, exit 5) and the authority
+  group (`lab_authority_group_inconsistent`, exit 1) are held after the signatures, by the same rule as `lab-verify`'s;
+  every pass and every key rule refusal names the instant of verification and where it came from. `lab-verify`: a
+  verdict signed by a kind that does not sign one (a decision signs allow or deny, a refusal refuse, no other kind one)
+  is `lab_authority_group_inconsistent`, and `signed verdict:` names a verdict for a decision only. `verify_offline.py`:
+  one rule picks the record of a record file (`record_in_file`); a file that is a record and holds another under
+  `decision`, `statement`, `record` or `receipt` is `record_form_ambiguous`, usage, exit 2. Measured: the conformance
+  corpus's classes `V1D`, `V1F` and `V1W`, 320 rows over records the issuing system itself wrote and signed, answer
+  as `cases.json` says, through both receipt verifiers, `lab-verify` and `verify_offline.py`.
 
 ## The evaluation environment's log checkpoint check: its documents, its test and its vectors
 
@@ -432,8 +477,8 @@ Added on 2026-11-16.
 
 | Document on the evaluation environment's log checkpoint check | Source | Source commit | SHA-256 | Changes |
 |---|---|---|---|---|
-| `CHECKPOINTS.md` | `CHECKPOINTS.md` (requisition-aws) | the change for the next release | `ca45752f4c07f831a20615c15a7965ea9b3b6b2a6e8e1898f11b283fed9005ab` | none |
-| `verifier/CHECKPOINTS.md` | `bench/holytrinity-v2/verifier/CHECKPOINTS.md` (requisition) | the change for the next release | `118479447822d173f7f52ac041d896d37ab61f5c3964169d1026f36c22a539c7` | none |
+| `CHECKPOINTS.md` | `CHECKPOINTS.md` (requisition-aws) | the changes of releases 0.3.0, 0.4.0 and 0.5.0 | `450713f96438fb5bb650b16466e8744593a7ec134171604923c2c99c6bca5efe` | none |
+| `verifier/CHECKPOINTS.md` | `bench/holytrinity-v2/verifier/CHECKPOINTS.md` (requisition) | the changes of releases 0.3.0, 0.4.0 and 0.5.0 | `d203dca7ab0f432d43e19c9fb2fdb383d5a0ea6350937ea387b780d877fe6bbd` | none |
 
 The two documents are copied unchanged, so they name places in their source trees. Here:
 
@@ -446,8 +491,8 @@ The two documents are copied unchanged, so they name places in their source tree
   `checkpoint-vectors/` here, without its provenance note.
   `verifier/CHECKPOINTS.md` says that folder of the evaluation environment's vectors holds 39 cases, 6 that pass
   and 33 that are refused, and so does `checkpoint-vectors/manifest.json` (measured). The copy of 2026-11-16 held 32
-  cases, 6 that pass and 26 that are refused; the copy for the next release adds a forked history across a key change
-  and five cases, and two cases changed their answer (see "Changes to the verifier for the next release"). The copy of 2026-11-16 at
+  cases, 6 that pass and 26 that are refused; the copy of release 0.3.0 holds seven more, among them a forked history across a key change,
+  and two cases changed their answer (see "Changes to the verifier from the files of 2026-11-19 to release 0.5.0"). The copy of 2026-11-16 at
   `61e49fea` said 26 cases; its source was corrected at `a4f5e4cb`, and this copy is the corrected file. The vector
   files did not change between `61e49fea` and `223774d6` (measured, `git diff`). "The tests run all four verifiers" refers to the source tree's
   tests; here `checkpoint-test.sh` runs `verifier/verify_offline.py`, which runs the other two Python files, over the evaluation
@@ -469,8 +514,8 @@ name. None of these records is a 13 November record, and their key is not one of
 evaluation environment in `record/public-keys.json`. (Read in the source folder's provenance note.)
 
 Each vector file of the evaluation environment is byte-equal to the file of the same name under `lab/checkpoint-vectors/` of requisition
-(measured, by SHA-256). The copy of 2026-11-16 named `61e49fea9938`; the copy for the next release is the folder after
-the change for the next release, which adds the files `*forked-transition*`, `records/key-transition.forked.json` and
+(measured, by SHA-256). The copy of 2026-11-16 named `61e49fea9938`; the copy of release 0.3.0, the folder of this release too (measured, by SHA-256), is the folder after
+the change of release 0.3.0, which adds the files `*forked-transition*`, `records/key-transition.forked.json` and
 `proofs/consistency-3-7.old-changed.json` (the 3->7 proof with its `old` member changed to 2),
 made by a later run of the same code (the source folder's provenance note says so), and changes `manifest.json`:
 
@@ -529,17 +574,17 @@ made by a later run of the same code (the source folder's provenance note says s
 
 ## The Elixir package source (`elixir/`)
 
-Added for the next release. `elixir/` is the source of a Hex package, `requisition_receipt_verifier`: the Elixir
+`elixir/` is the source of a Hex package, `requisition_receipt_verifier`: the Elixir
 receipt verifier `verify_receipt.exs` and its module for the evaluation environment's log checkpoint check, as a
 library and a command. It is not run by
 `verify.sh`. Its own `README.md` and `SOURCES.md` say how it is built and where its code comes from.
 
 | Package file (its checkpoint files concern the evaluation environment's log) | Source | Source commit | SHA-256 | Changes |
 |---|---|---|---|---|
-| `elixir/sources/verify_receipt.exs` | `bench/holytrinity-v2/verifier/verify_receipt.exs` (requisition) | the change for the next release, as for the verifier above | `e86e5811c2bd1cdf3b851c910d41cbf0caf5fd55873d9b1e0f7df8e33feba50d` | none |
-| `elixir/sources/verify_receipt_checkpoint.exs` | `bench/holytrinity-v2/verifier/verify_receipt_checkpoint.exs` (requisition) | the change for the next release, as for the verifier above | `f94876964d8981d5cb09785efb224942cbeb9647f48b4cc6c80666a6d1e1dfc1` | none |
-| `elixir/VERDICTS.md` | `bench/holytrinity-v2/verifier/VERDICTS.md` (requisition) | the change for the next release, as for the verifier above | `c3b20e82568d043b1b8f590d0b8cc7fb515ee3c36701c6aa36627d46a1701759` | none |
-| `elixir/CHECKPOINTS.md` | `bench/holytrinity-v2/verifier/CHECKPOINTS.md` (requisition) | the change for the next release, as for the verifier above | `118479447822d173f7f52ac041d896d37ab61f5c3964169d1026f36c22a539c7` | none |
+| `elixir/sources/verify_receipt.exs` | `bench/holytrinity-v2/verifier/verify_receipt.exs` (requisition) | the changes of releases 0.3.0, 0.4.0 and 0.5.0, as for the verifier above | `04e9dbf1c3c9ca06044b756fa35b4a517ba3e689574ae39ba09a27047b931943` | none |
+| `elixir/sources/verify_receipt_checkpoint.exs` | `bench/holytrinity-v2/verifier/verify_receipt_checkpoint.exs` (requisition) | the changes of releases 0.3.0, 0.4.0 and 0.5.0, as for the verifier above | `8457d9fb9dc8ec99ca570966a0d7bfb85532a6d30065a10b1a0a7f7975809254` | none |
+| `elixir/VERDICTS.md` | `bench/holytrinity-v2/verifier/VERDICTS.md` (requisition) | the changes of releases 0.3.0, 0.4.0 and 0.5.0, as for the verifier above | `167efec474debec4dee2cbad43860ad3001d235691fa603841b167914e4106c6` | none |
+| `elixir/CHECKPOINTS.md` | `bench/holytrinity-v2/verifier/CHECKPOINTS.md` (requisition) | the changes of releases 0.3.0, 0.4.0 and 0.5.0, as for the verifier above | `d203dca7ab0f432d43e19c9fb2fdb383d5a0ea6350937ea387b780d877fe6bbd` | none |
 | `elixir/LICENSE` | this repository's `LICENSE` | | `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30` | none |
 
 `elixir/lib/verify_receipt.ex`, `elixir/lib/log_checkpoint.ex` and `elixir/lib/requisition_receipt_verifier/cli.ex`
@@ -633,11 +678,11 @@ For the files of 2026-11-19 (the tables above), measured on that date:
 - `python3 -B -I tools/check-licence.py` passes.
 - In `elixir/`, `mix compile --warnings-as-errors` and `mix test` pass (17 tests) on Elixir 1.19.2 and OTP 28.
 
-## The licence from the next release (Apache License 2.0)
+## The licence from release 0.2.0 (Apache License 2.0)
 
 Releases up to and including v0.1.0 were published under the Requisition-Offline-Verifier Verification Licence 1.0,
-and they stay under it: that text is `LICENSE` at the tag v0.1.0. From the next release, this repository is licensed
-under the Apache License 2.0:
+and they stay under it: that text is `LICENSE` at the tag v0.1.0. From release 0.2.0, this repository is licensed
+under the Apache License 2.0 (`LICENSE` is the same file at the tag v0.2.0):
 
 - `LICENSE` is the Apache License 2.0 text, 11,358 bytes, SHA-256
   `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`.
@@ -663,7 +708,7 @@ each entry with its reason:
 
 - `verifier/lab-verify` and `verifier/verify_offline.py`. They are byte copies (see "The verifier" above), and
   their comments cite source files of the issuing server by name. A copy is not edited here; the wording is
-  corrected in each source, and the corrected files arrive with the next copy. The entry is reported once a copy
+  corrected in each source, and a copy made after that correction carries it. The entry is reported once a copy
   cites nothing.
 - The reference number inside the signed `hands` label, in two places only: the `hands` member of a signed payload,
   which is under the record's signature, and the backtick quotation of exactly that label as signed in `README.md`,
@@ -687,14 +732,14 @@ each entry with its reason:
   same name is in `verifier/`, `elixir/` or `elixir/sources/`.
 - `elixir/VERDICTS.md`, a byte copy of the receipt verifier's page of verdicts. One line of it cites a page of the
   issuing server's source tree by its path, so this rule does not read the copy. A copy is not edited here; the
-  wording is corrected in its source, and the corrected page arrives with the next copy. The entry is reported
+  wording is corrected in its source, and a copy made after that correction carries it. The entry is reported
   once the copy cites no such path.
 
 The same file checks what is said of the record's approval. It reads the `hands` label from the signed bytes of
 `record/statement.json` and `record/decision.json`, and requires `README.md` to say, before its first section, that
 one person operated both approver accounts, quoting the label as signed, and to say it again in its list of what
 a pass does not prove. It refuses, in every file, the wordings
-that would say otherwise: from the next release, the wordings of the classes its file lists (a person noun after a
+that would say otherwise: the wordings of the classes its file lists (a person noun after a
 word that counts more than one or sets one person apart from another; a compound of two or four with man, person,
 party or eyes; "dual" right before control, approval or authorisation; approvers said to be named), with every hyphen
 and dash read as a hyphen, zero-width characters removed and each paragraph read whole across its line breaks (a
@@ -706,10 +751,11 @@ that states the opposite (the same words without their "not" are refused: measur
 `README.md` gained that sentence in its second paragraph, the item in that list, and the section
 "Correction (2026-11-19)".
 
-On the same date the "Install" section of `README.md` was changed: it names the three published companion
-packages, their registry pages and the value each download is compared with. The digests there were computed
+On the same date the "Install" section of `README.md` was changed: it named the three published companion
+packages, their registry pages and the value each download is compared with. The digests then were computed
 from the files of the release of 2026-11-17; the npm and Hex files were also downloaded from their registries
-and gave the same digests.
+and gave the same digests. The "Install" section of release 0.5.0 names the 0.5.0 packages and gives the digests
+of the packages built for that release.
 
 ## Signed releases
 
@@ -717,9 +763,21 @@ Up to 0.2.0, the commits and release tags of this repository were signed with th
 fingerprint `24FE 4F05 E3E8 EC26 1462  A0C7 82A6 7035 D628 7F15`. That public key is published independently at
 `https://github.com/HackTuah.gpg`, Ayla Croft's GitHub account.
 
-From 0.3.0, the release tags are signed with the OpenPGP release key of Sudo Apt Holdings LLC (Script Kitty OS &
-Labs), fingerprint `D768 0C0A 9809 7814 BEA0  D390 41CF 37DD AE6B 3873`. `RELEASE-SIGNERS` lists it with the status
-`release`, and `RELEASE-SIGNERS.asc` holds its public key. Check a release with `.github/release/verify-tag.sh
-<tag> <version>` (it checks the tag in a new, empty keyring) or with `git verify-tag <tag>`, and check that the
-fingerprint reported matches the one above and one you obtained another way. A fingerprint read only from this file
-or this repository does not show who signed it.
+Release 0.3.0 was signed with the OpenPGP key `D768 0C0A 9809 7814 BEA0  D390 41CF 37DD AE6B 3873` (Ed25519), the
+release key of Sudo Apt Holdings LLC (Script Kitty OS & Labs) at that time. That key is now retired: `RELEASE-SIGNERS`
+lists it with the status `retired`, it signs no tag, and it signed once the statement `RELEASE-SIGNERS-TRANSITION`.
+
+From 0.4.0, a release tag carries two signatures. The first, the one that counts, is the ML-DSA-87 signature of the
+release key, which names the tag in the statement `RELEASE-TAG.json` (`RELEASE-KEYS.json` lists the release keys). The
+second, the classical second line, is an OpenPGP signature made by one of two ECDSA P-384 hardware keys, fingerprints
+`C771 A566 5D5C F034 B41C  088F 30B6 E419 A791 420A` and `EB19 574E 7D29 DA1C FF68  9BF0 E134 CB4A 761F 7132`;
+`RELEASE-SIGNERS` lists both with the status `release`, and `RELEASE-SIGNERS.asc` holds their public keys. To check a
+release, follow "Verify this release" in `SECURITY.md`, and take the fingerprints and the key digest from a place
+outside the release: this repository or the release itself does not show who signed it.
+
+On 2026-12-06 the release keys changed for release 0.4.0. The ML-DSA-87 release key before it, whose SHA-256 begins
+`f9f126a1`, signed the statement `RELEASE-KEY-TRANSITION.json` naming the new release key, whose SHA-256 begins
+`e3a5a890`. The OpenPGP key `D768...` signed the statement `RELEASE-SIGNERS-TRANSITION`, which names the two hardware
+keys above. Both earlier keys are retired and sign no release. The earlier ML-DSA-87 key stays in `RELEASE-KEYS.json`
+with the status `retired` and the digest lists it signed. A standby key, listed with the status `standby`, signs only
+a revocation of the release key.
