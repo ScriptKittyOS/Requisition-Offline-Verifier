@@ -93,7 +93,8 @@ defmodule LogCheckpoint do
          blob when is_binary(blob) <- b64(encoded),
          {:ok, kind} <- kind(blob),
          type_size = if(kind == :mldsa87_v1, do: byte_size(@v1_type), else: 1),
-         <<type::binary-size(type_size), public::binary>> = blob,
+         type = binary_part(blob, 0, type_size),
+         public = binary_part(blob, type_size, byte_size(blob) - type_size),
          {:ok, id} = Base.decode16(hex, case: :lower),
          true <- key_id(name, type, public) == id do
       %{name: name, id: id, kind: kind, public: public}

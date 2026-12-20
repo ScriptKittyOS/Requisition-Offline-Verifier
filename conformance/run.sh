@@ -8,7 +8,10 @@
 # `receipt` rows run through it as well. The runner is tools/conformance_run.py.
 # Usage: sh conformance/run.sh [OUT_DIR]     OUT_DIR (new) receives each row's output; default: a new temporary folder.
 # Exit 0 only when the corpus is the one MANIFEST.sha256 describes and every row of those surfaces ran and answered as
-# cases.json says (its answer, its code by codes.json, its exit); 1 a row answered otherwise; 4 the corpus is changed.
+# cases.json says (its answer, its code by codes.json, its exit); 1 a row answered otherwise (the runner's, or the
+# `--without mldsa87` run of tools/derive-needs.py: its exit 1 passes through); 2 OUT_DIR already holds a folder `kit`
+# (the runner's usage error passes through); 3 tools/derive-needs.py failed to run (no verdict); 4 the corpus is changed
+# (a check of the corpus's own files, the MANIFEST.sha256, or the `needs` marks differ).
 # Offline: opens no network connection.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -81,6 +84,16 @@ if not found or wrong:
     print("\n".join(wrong) or "no count of the corpus found in the kit's texts: the pattern no longer reads them")
     sys.exit(1)
 PY
+# the `needs` marks are derived, never written by hand (tools/derive-needs.py): they and the reference receipt verifier's
+# run without its vendored ML-DSA-87 file (--without mldsa87) are checked here
+python3 -I "$kit/tools/derive-needs.py" --corpus "$here" --check
+derived=$?
+case $derived in
+  0) ;;
+  1) exit 1 ;;
+  4) exit 4 ;;
+  *) echo "conformance: tools/derive-needs.py exited $derived: it gave no verdict on the corpus" >&2; exit 3 ;;
+esac
 python3 -I "$kit/tools/conformance_run.py" --corpus "$here" --out "$out/kit" \
   --receipt "$kit/verifier/verify_receipt.py" --lab "$kit/verifier/lab-verify" --lab-helper verify_receipt.py \
   --offline "$kit/verifier/verify_offline.py" --offline-lab "$kit/verifier/lab-verify" --kit "$kit"

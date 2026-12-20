@@ -10,7 +10,7 @@ defmodule RequisitionReceiptVerifier.PackageTest do
   # release"), which follow those of 2026-11-19
   @sources %{
     "sources/verify_receipt.exs" => "04e9dbf1c3c9ca06044b756fa35b4a517ba3e689574ae39ba09a27047b931943",
-    "sources/verify_receipt_checkpoint.exs" => "8457d9fb9dc8ec99ca570966a0d7bfb85532a6d30065a10b1a0a7f7975809254"
+    "sources/verify_receipt_checkpoint.exs" => "2d0bb272a1256e529a1087a7805050d2756fd180f3df5fa36718bddf20ed8783"
   }
   @apache "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
   @spdx "# SPDX-License-Identifier: Apache-2.0"

@@ -279,7 +279,7 @@ The publish job then runs these steps, in this order:
 
 A failure in step 2 leaves what was written before it stopped (the attestation). In step 3 the checksum is checked
 after hex.pm accepted the upload: if hex.pm answers another checksum, or no answer is read, the version may be on
-hex.pm while the job stops before the GitHub release; treat that version as not reviewed (`mix hex.info` of section 4
+hex.pm while the job stops before the GitHub release; treat that version as not reviewed (the command of section 4
 shows its checksum). A failure in step 4 leaves the version on hex.pm without its GitHub release. In every case fix
 the cause in a new commit, rebuild and re-sign the digests, and tag a new version (a pushed tag is never moved).
 
@@ -297,10 +297,11 @@ The publish job's PASS line ends
 3. Then, once it is in the registry:
 
 ```sh
-mix hex.info requisition_receipt_verifier V
+curl -s https://hex.pm/api/packages/requisition_receipt_verifier/releases/V \
+  | python3 -I -c 'import json, sys; r = json.load(sys.stdin); print(r["checksum"] + "  requisition_receipt_verifier-" + r["version"] + ".tar")'
 ```
 
-Expected: the checksum is the Hex package's digest in `RELEASE-SHA256SUMS`.
+Expected: exactly the line of `requisition_receipt_verifier-V.tar` in `RELEASE-SHA256SUMS`.
 
 Last, bring the files the release changed back into the branch the next change is made on, before that change is made: the digest lists and their signatures (`RELEASE-SHA256SUMS`, `RELEASE-SHA384SUMS` and their `.mldsa87.json` files) and, when the release keys changed, `RELEASE-KEYS.json`, `RELEASE-KEY-TRANSITION.json` with its signature, `RELEASE-SIGNERS`, `RELEASE-SIGNERS.asc` and the statement of section 8 with its signature, and in the kit also the digests of this release in `README.md` and `SHA256SUMS`. A tree cut from the branch without them carries the key files of an earlier release, and the checks of section 1 refuse a tag signed by the current keys. Check each file against the published tag: `git diff TAG -- FILE` prints nothing.
 

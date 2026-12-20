@@ -21,17 +21,19 @@ separately, as the account that owns the keys.
 ## Release 0.5.0
 
 The verifier files of this release (the table below) are their sources after the changes of releases 0.3.0 to 0.5.0: one
-set of rules shared by every public verifier of these records, pinned by the conformance corpus in `conformance/`. As
+set of rules shared by the verifiers of this kit and of `requisition-aws` and `requisition-ts`, pinned by the conformance corpus in `conformance/`. As
 before, the source commits are identified by each file's SHA-256 in the tables. What each release changed is in
 `CHANGELOG.md`.
 
 - `conformance/` is the conformance corpus: 2,744 cases with `cases.json`, the one code table `codes.json`, and
-  `MANIFEST.sha256` (`1df22c2be0719922744d841f867680795dbb2b2bcf14623d0b020f8fffdc7d57`), the same bytes as the copies in the requisition-aws and requisition-ts repositories. Its
+  `MANIFEST.sha256` (`a344521ca89f467aa2a6b9021c62de53b24cd179ed6fd8353dae62c7b38e4a19`) and `needs.json`. Release 0.5.1 corrected the `needs` marks of release 0.5.0 (`CHANGELOG.md`): the copies of the corpus in the requisition-aws and requisition-ts repositories of release 0.5.0 differ from this one in `cases.json`, `codes.json`, `minted.json`, `MANIFEST.sha256`, `README.md` and `tools/build.py`, and they have no `needs.json` (nor, like the copies of 0.5.1, `run.sh`); their copies of release 0.5.1 are byte copies of this corpus (every file but `run.sh`). Its
   files are written by `conformance/tools/build.py` from a public seed text, every key of them synthetic, except the
   records under `conformance/cases/m-commercial/` and `m-nss/`, which the issuing system wrote under the test keys of
   its own test suite (`conformance/README.md`, "Minted records"); `build.py` lists those bytes as they are.
-- `conformance/run.sh` runs it through this kit's verifiers with `tools/conformance_run.py`, which is, byte for byte,
-  the runner of Requisition's and requisition-aws's own tests (SHA-256 `131a99ccd9c87cfc65d76deb4cb5a065d045ff6720677e3a2f67adf8190ebba5`).
+- `conformance/run.sh` runs it through this kit's verifiers with `tools/conformance_run.py`, which is
+  the runner of Requisition's and requisition-aws's own tests of release 0.5.0
+  with two changes of release 0.5.1: the held-state file of every `needs` row that has a held-state input under `--without mldsa87`, and the manifest check requiring `minted.json` and `needs.json` to be listed (`CHANGELOG.md`; SHA-256 `8628fa9abe9f9b49a9ad15e3b554fc1c758efb63c16d3c54061871f117ec17f7`);
+  `tests/conformance_run.py` of requisition-aws 0.5.1 is a byte copy of it.
   It gives a record row's file bytes to the library's own reader (`requisition_aws.gate.read_record_file`) and reads
   none of the record itself: a library without a rule of the corpus fails its rows.
 - The kit's tag `v0.2.0` refuses the records the evaluation environment has signed since 2026-11-19, whose `hands`
@@ -582,7 +584,7 @@ library and a command. It is not run by
 | Package file (its checkpoint files concern the evaluation environment's log) | Source | Source commit | SHA-256 | Changes |
 |---|---|---|---|---|
 | `elixir/sources/verify_receipt.exs` | `bench/holytrinity-v2/verifier/verify_receipt.exs` (requisition) | the changes of releases 0.3.0, 0.4.0 and 0.5.0, as for the verifier above | `04e9dbf1c3c9ca06044b756fa35b4a517ba3e689574ae39ba09a27047b931943` | none |
-| `elixir/sources/verify_receipt_checkpoint.exs` | `bench/holytrinity-v2/verifier/verify_receipt_checkpoint.exs` (requisition) | the changes of releases 0.3.0, 0.4.0 and 0.5.0, as for the verifier above | `8457d9fb9dc8ec99ca570966a0d7bfb85532a6d30065a10b1a0a7f7975809254` | none |
+| `elixir/sources/verify_receipt_checkpoint.exs` | `bench/holytrinity-v2/verifier/verify_receipt_checkpoint.exs` (requisition) | the changes of releases 0.3.0, 0.4.0 and 0.5.0, as for the verifier above | `2d0bb272a1256e529a1087a7805050d2756fd180f3df5fa36718bddf20ed8783` | in release 0.5.1, one match of `vkey/1` is written as two `binary_part` calls with the same meaning, so that it compiles without a warning on Elixir 1.20; the source named here still has the old form |
 | `elixir/VERDICTS.md` | `bench/holytrinity-v2/verifier/VERDICTS.md` (requisition) | the changes of releases 0.3.0, 0.4.0 and 0.5.0, as for the verifier above | `167efec474debec4dee2cbad43860ad3001d235691fa603841b167914e4106c6` | none |
 | `elixir/CHECKPOINTS.md` | `bench/holytrinity-v2/verifier/CHECKPOINTS.md` (requisition) | the changes of releases 0.3.0, 0.4.0 and 0.5.0, as for the verifier above | `d203dca7ab0f432d43e19c9fb2fdb383d5a0ea6350937ea387b780d877fe6bbd` | none |
 | `elixir/LICENSE` | this repository's `LICENSE` | | `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30` | none |
@@ -754,8 +756,9 @@ that states the opposite (the same words without their "not" are refused: measur
 On the same date the "Install" section of `README.md` was changed: it named the three published companion
 packages, their registry pages and the value each download is compared with. The digests then were computed
 from the files of the release of 2026-11-17; the npm and Hex files were also downloaded from their registries
-and gave the same digests. The "Install" section of release 0.5.0 names the 0.5.0 packages and gives the digests
-of the packages built for that release.
+and gave the same digests. The "Install" section of release 0.5.1 names the 0.5.1 packages of `requisition-aws` and `requisition-ts`, released before
+this one, and the 0.5.1 package of this repository, and gives the digests of the packages built for those releases; the
+0.5.0 packages of `requisition-aws` and `requisition-ts` stay published.
 
 ## Signed releases
 

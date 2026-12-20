@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.1
+
+- One match in the code that reads a verifier key (`lib/log_checkpoint.ex`, `vkey/1`, and its source) is written in
+  another form with the same meaning: Elixir 1.20 warned about the old form, so `mix compile --warnings-as-errors` failed
+  there. No other code changed: the rest of `lib/` and `sources/` is that of 0.5.0.
+- `README.md` states what the package needs: Erlang/OTP 27 or later, and to check an ML-DSA-87 signature, as a record of
+  version 1 needs, Erlang/OTP 28 or later built on OpenSSL 3.5 or later. It names each Elixir and Erlang/OTP version the tests pass with, and its OpenSSL.
+  In 0.5.0 it named no lowest OTP version and did not say that ML-DSA-87 needs that OpenSSL.
+- The order of the checks is the same on every runtime, and
+  only the ML-DSA-87 step itself answers usage, `mldsa87_unavailable_in_runtime`, on a runtime without ML-DSA-87.
+- The suite passes in the pinned container image of the release build (Erlang/OTP 28 on OpenSSL 3.0.20, no ML-DSA-87)
+  and on a runtime with ML-DSA-87. In 0.5.0 it failed in the container on 52 of the 546 receipt rows of the corpus: on 50
+  whose `needs` marks were wrong (the offline verifier kit's `CHANGELOG.md` says which; the corrected marks are in its
+  `conformance/`), and on the 2 rightly marked rows that name `held_after`, where the test expected the held-state
+  file a pass writes although, on a runtime without ML-DSA-87, such a row answers usage and nothing is written.
+  `test/v1_instant_test.exs` uses the runtime's temporary folder (the package folder is read-only in the container) and
+  states the usage answer a pass gives without ML-DSA-87; `test/conformance_test.exs` finds the held-state file of a
+  `needs` row as it was; `test/mldsa87_order_test.exs` is new.
+- No Hex package of 0.5.0 was published: the release of its tag stopped in this suite.
+
 ## 0.5.0
 
 - The log checkpoint of a record of version 1, in the evaluation environment. The command judges the flags of the

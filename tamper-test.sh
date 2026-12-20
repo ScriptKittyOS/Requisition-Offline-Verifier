@@ -142,5 +142,60 @@ print("a statement lacking each of the %d members of the authority group is refu
   echo "ok          a statement that lacks one member of the authority group -> the refusal names that member, as expected"
 else echo "UNEXPECTED  a statement that lacks one member of the authority group: $(tr '\n' '|' < "$work/detail.txt")"; bad=1; fi
 
+# a `needs` mark of the conformance corpus is derived, never written by hand: a copy whose cases.json carries a mark the
+# reference verifier's answers do not give (its MANIFEST.sha256 line made again, so the corpus is otherwise whole) is refused
+# by conformance/run.sh (exit 4), naming derive-needs
+dir="$work/needs-mark"
+mkdir "$dir" && cp -R "$here/conformance" "$here/tools" "$here/verifier" "$here/interop" "$here/record" "$here/verify.sh" "$here/README.md" "$here/CHANGELOG.md" "$here/PROVENANCE.md" "$dir/" || exit 2
+(cd "$dir/conformance" && python3 -I -c '
+import hashlib, json
+t = json.load(open("cases.json"))
+row = [r for r in t["cases"] if r["surface"] == "receipt" and not r.get("needs")][0]
+row["needs"] = ["mldsa87"]
+data = (json.dumps(t, indent=1, sort_keys=True, ensure_ascii=True) + "\n").encode()
+open("cases.json", "wb").write(data)
+lines = [l for l in open("MANIFEST.sha256").read().splitlines() if not l.endswith("  cases.json")]
+lines.append(hashlib.sha256(data).hexdigest() + "  cases.json")
+open("MANIFEST.sha256", "w").write("".join(l + "\n" for l in sorted(lines, key=lambda l: l.split("  ", 1)[1])))
+') || exit 2
+sh "$dir/conformance/run.sh" "$dir/out" > "$dir/output.txt" 2>&1
+status=$?
+if [ "$status" -eq 4 ] && grep -q '^derive-needs: cases.json marks differ from the derivation' "$dir/output.txt"; then
+  echo "ok          a needs mark written by hand into cases.json -> conformance/run.sh refuses it (exit 4), as expected"
+else echo "UNEXPECTED  a needs mark written by hand: exit $status, $(tail -3 "$dir/output.txt" | tr '\n' '|')"; bad=1; fi
+
+# the other two ways to move a `needs` mark, each with its MANIFEST.sha256 line made again so the corpus is otherwise
+# whole: a mark removed from a row the reference verifier answers usage, mldsa87_unavailable_in_runtime without its
+# vendored file; and needs.json edited (one id dropped). Both are refused by conformance/run.sh (exit 4), naming derive-needs
+for variant in remove-mark edit-needs-json; do
+  dir="$work/needs-$variant"
+  mkdir "$dir" && cp -R "$here/conformance" "$here/tools" "$here/verifier" "$here/interop" "$here/record" "$here/verify.sh" "$here/README.md" "$here/CHANGELOG.md" "$here/PROVENANCE.md" "$dir/" || exit 2
+  (cd "$dir/conformance" && python3 -I -c '
+import hashlib, json, sys
+variant = sys.argv[1]
+def remake(name, data):
+    open(name, "wb").write(data)
+    lines = [l for l in open("MANIFEST.sha256").read().splitlines() if not l.endswith("  " + name)]
+    lines.append(hashlib.sha256(data).hexdigest() + "  " + name)
+    open("MANIFEST.sha256", "w").write("".join(l + "\n" for l in sorted(lines, key=lambda l: l.split("  ", 1)[1])))
+if variant == "remove-mark":
+    t = json.load(open("cases.json"))
+    row = [r for r in t["cases"] if r["surface"] == "receipt" and r.get("needs")][0]
+    del row["needs"]
+    remake("cases.json", (json.dumps(t, indent=1, sort_keys=True, ensure_ascii=True) + "\n").encode())
+else:
+    t = json.load(open("needs.json"))
+    t["mldsa87"] = t["mldsa87"][1:]
+    remake("needs.json", (json.dumps(t, indent=1, sort_keys=True) + "\n").encode())
+' "$variant") || exit 2
+  sh "$dir/conformance/run.sh" "$dir/out" > "$dir/output.txt" 2>&1
+  status=$?
+  if [ "$variant" = remove-mark ]; then said='^derive-needs: cases.json marks differ from the derivation'; what="a needs mark removed from cases.json"
+  else said='^derive-needs: needs.json is not the derived list'; what="needs.json edited"; fi
+  if [ "$status" -eq 4 ] && grep -q "$said" "$dir/output.txt"; then
+    echo "ok          $what -> conformance/run.sh refuses it (exit 4), as expected"
+  else echo "UNEXPECTED  $what: exit $status, $(tail -3 "$dir/output.txt" | tr '\n' '|')"; bad=1; fi
+done
+
 if [ "$bad" -eq 0 ]; then echo "RESULT: PASS (the untouched copy verifies; every tampered copy is refused)"; else echo "RESULT: FAIL"; fi
 exit "$bad"

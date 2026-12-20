@@ -10,7 +10,7 @@ The evaluation environment is not part of a production release of Requisition. A
 
 ## Verify it
 
-Requirements: Python 3.11 or newer and a POSIX shell. It was tested with Python 3.11.15 and 3.12.3 on Linux; other versions were not tested. From a copy of this repository there is nothing to install. No network access is used.
+Requirements: Python 3.11 or newer and a POSIX shell. It was tested with Python 3.11.15, 3.12.3, 3.13.12, 3.14.3 and 3.15.3 on Linux; other versions were not tested. From a copy of this repository there is nothing to install. No network access is used.
 
 ```
 sh verify.sh
@@ -93,37 +93,39 @@ Three companion packages are published. None of them is needed to run this verif
 
 | package | version | registry page | what it is |
 |---|---|---|---|
-| `requisition-aws` | 0.5.0 | PyPI: <https://pypi.org/project/requisition-aws/0.5.0/> | Python adapters for Requisition's evaluation environment and an offline check of its records |
-| `requisition-ts` | 0.5.0 | npm: <https://www.npmjs.com/package/requisition-ts/v/0.5.0> | a TypeScript SDK and an MCP proxy for the same environment |
-| `requisition_receipt_verifier` | 0.5.0 | Hex: <https://hex.pm/packages/requisition_receipt_verifier/0.5.0> | the Elixir receipt verifier, built from [`elixir/`](elixir/README.md) of this repository |
+| `requisition-aws` | 0.5.1 | PyPI: <https://pypi.org/project/requisition-aws/0.5.1/> | Python adapters for Requisition's evaluation environment and an offline check of its records |
+| `requisition-ts` | 0.5.1 | npm: <https://www.npmjs.com/package/requisition-ts/v/0.5.1> | a TypeScript SDK and an MCP proxy for the same environment |
+| `requisition_receipt_verifier` | 0.5.1 | Hex: <https://hex.pm/packages/requisition_receipt_verifier/0.5.1> | the Elixir receipt verifier, built from [`elixir/`](elixir/README.md) of this repository |
 
-Earlier versions: `requisition-aws` 0.1.0 and 0.2.0 are yanked on PyPI; `requisition-ts` 0.2.0, 0.1.0 and 0.0.0-stage are deprecated on npm; `requisition_receipt_verifier` 0.1.0 is retired on Hex. Versions 0.4.0 and 0.4.1 of these packages stay published; release 0.5.0 does not yank, deprecate or retire them.
+These are the only package names this project publishes under: `requisition-aws` on PyPI (<https://pypi.org/project/requisition-aws/>), `requisition-ts` on npm (<https://www.npmjs.com/package/requisition-ts>) and `requisition_receipt_verifier` on Hex (<https://hex.pm/packages/requisition_receipt_verifier>). A package with a similar name on any registry is not ours.
+
+Earlier versions: `requisition-aws` 0.1.0, 0.2.0 and 0.2.1 are yanked on PyPI; `requisition-ts` 0.0.0-stage, 0.1.0, 0.2.0 and 0.2.1 are deprecated on npm; `requisition_receipt_verifier` 0.1.0 and 0.2.0 are retired on Hex. Versions 0.3.0, 0.4.0 and 0.5.0 of `requisition-aws` and `requisition-ts`, and 0.3.0, 0.4.0 and 0.4.1 of `requisition_receipt_verifier`, stay published; release 0.5.1 does not yank, deprecate or retire them.
 
 A registry page is not an anchor by itself. Compare what you download with the values below: they are in this repository, whose release tags are signed (see [Signed releases](PROVENANCE.md#signed-releases)).
 
 **PyPI, by the file's SHA-256.** Download without installing, then compute the digest:
 
 ```
-python3 -m pip download --no-deps requisition-aws==0.5.0
-sha256sum requisition_aws-0.5.0-py3-none-any.whl
+python3 -m pip download --no-deps requisition-aws==0.5.1
+sha256sum requisition_aws-0.5.1-py3-none-any.whl
 ```
 
 | file | SHA-256 |
 |---|---|
-| `requisition_aws-0.5.0-py3-none-any.whl` | `9f4bbd5ebccb5b00fe5a26acca64aeec2c0d9a1310b2f930ef0d38de03a7e355` |
-| `requisition_aws-0.5.0.tar.gz` | `8aa515db233e542a461f4f63bfe74edfbe9037d7170fb9bc6c7ed2afdbc06a19` |
+| `requisition_aws-0.5.1-py3-none-any.whl` | `13e23213975c7fc0a1e31a7398ddc4e661c9279553c86502e3269cc39178bf3f` |
+| `requisition_aws-0.5.1.tar.gz` | `6c0319c7c16c4b9a414e91ed13a43e2799a4e8feaba85c6ae332a4d844010803` |
 
 To make pip refuse any other file, install with `python3 -m pip install --require-hashes -r requirements.txt`, where `requirements.txt` gives `--hash=sha256:<digest>` for this package and for each of its dependencies.
 
 **npm, by the registry's `integrity` value.** npm compares the package file it downloads (the tarball) with that value, and a `package-lock.json` keeps it.
 
 ```
-npm view requisition-ts@0.5.0 dist.integrity
+npm view requisition-ts@0.5.1 dist.integrity
 ```
 
-Expected: `sha512-IjHkXchQydeVbQjsynfQmDNhfQGHusX0mbluTeFzG879sD/nylYFqxEwBSduKmbKgjvdM+mNm0ariOQ0g2A9tw==`. To compute it from the file: `npm pack requisition-ts@0.5.0`, then `openssl dgst -sha512 -binary requisition-ts-0.5.0.tgz | openssl base64 -A` prints the part after `sha512-`. The SHA-256 of that file is `fea2a273edb38f6893acaf3887bdcc9a2632fd0127b1f553a25d85a553309ce9`.
+Expected: `sha512-rl/1HbQAdKAacJ9vlE05khahkm8W+JJjQDzbleK5V+bi8laCgO4mP7tzIB6MHdIJvL/SQ6LynedzQX1TKiYlnQ==`. To compute it from the file: `npm pack requisition-ts@0.5.1`, then `openssl dgst -sha512 -binary requisition-ts-0.5.1.tgz | openssl base64 -A` prints the part after `sha512-`. The SHA-256 of that file is `410de7905fffa4b592cc1ab54ce119be0f26ed036e2e074d1b5d2a093c06d886`.
 
-**Hex, by the checksum in `mix.lock` and the signed tag.** After `mix deps.get`, the last value of the package's entry in `mix.lock` is the SHA-256 of the downloaded package file, and Mix refuses a later download that does not match it. Expected: `a0476eadd7a9609a0417e6610237deeee338d328278189280abcc6fc30b383a9`. `mix hex.package fetch requisition_receipt_verifier 0.5.0` downloads the same file without adding a dependency, for `sha256sum`. Each of the 12 files inside the package is, byte for byte, the file of the same name under `elixir/` at this repository's signed tag `v0.5.0`.
+**Hex, by the checksum in `mix.lock` and the signed tag.** After `mix deps.get`, the last value of the package's entry in `mix.lock` is the SHA-256 of the downloaded package file, and Mix refuses a later download that does not match it. Expected: `1324a5cbfc35e9f9eab212001e8779798eee98c0459d2012f713f306b833661e`. `mix hex.package fetch requisition_receipt_verifier 0.5.1` downloads the same file without adding a dependency, for `sha256sum`. Each of the 12 files inside the package is, byte for byte, the file of the same name under `elixir/` at this repository's signed tag `v0.5.1`.
 
 ## What happened in the run
 
@@ -271,7 +273,7 @@ interop/
   verifiers/           one folder per verifier: the harness and how to build and run it
   vectors/             the two test-vector files, their provenance and licences
 elixir/                the Elixir receipt verifier, verify_receipt.exs, as the source of a Hex package
-conformance/           the conformance corpus every public verifier of these records runs: 2,744 cases, the
+conformance/           the conformance corpus that this kit's verifiers and the `requisition-aws` and `requisition-ts` packages run: 2,744 cases, the
                        expected answers (cases.json), the one table of codes (codes.json), and run.sh, which runs
                        this kit's rows (the receipt verifier's, lab-verify's, verify_offline.py's, the scripts')
 tools/
@@ -294,7 +296,7 @@ THIRD-PARTY.md         the files that keep their own licences
 
 The verifier uses the Python standard library and one vendored file, [`verifier/vendor/mldsa.py`](verifier/vendor/mldsa.py): mldsa-py 1.0.1 by Filippo Valsorda, pure Python, licensed CC0-1.0 OR 0BSD, copied unmodified. `verify_offline.py` refuses to load it unless its SHA-256 equals the pinned value. Its origin, digests and the test vectors it is checked against are in [`verifier/vendor/VENDORED.md`](verifier/vendor/VENDORED.md).
 
-Tested with Python 3.11.15 and 3.12.3 on Linux. A system-call trace of `verify.sh` shows no network calls.
+Tested with Python 3.11.15, 3.12.3, 3.13.12, 3.14.3 and 3.15.3 on Linux. A system-call trace of `verify.sh` shows no network calls.
 
 ## Other verifiers
 

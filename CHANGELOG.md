@@ -1,5 +1,71 @@
 # Changelog
 
+## 0.5.1
+
+- THE `needs` MARKS OF THE CONFORMANCE CORPUS ARE CORRECTED AND NOW DERIVED. Release 0.5.0 marked 219 rows `needs:
+  ["mldsa87"]` by hand (30 in 0.4.1). Run on its own, without its vendored ML-DSA-87 file, `verifier/verify_receipt.py`
+  answers 166 of them usage, `mldsa87_unavailable_in_runtime`, and the other 53 as their rows say: 42 rows of class
+  `V1D` (a record whose envelope is not closed is `envelope_malformed`, exit 1) and 11 of class `LK` (8 on the
+  `receipt` surface, 3 on the `offline` surface). Those 53 marks are removed; no row gained one. A mark is never
+  written by hand now: `tools/derive-needs.py --write` derives `conformance/needs.json` from the reference verifier's
+  own answers, `conformance/tools/build.py` adds the marks to `cases.json` from it (and refuses a hand-written one), and
+  `conformance/run.sh` runs `tools/derive-needs.py --check`, which exits 4 when `needs.json` or the marks are not that
+  derivation, and 1 when they are and the runner, told `--without mldsa87`, gives the reference verifier alone a RED row
+  of the 546 `receipt` rows; `conformance/run.sh` exits with the same code. The mark is a mark of `receipt` rows only. `conformance/MANIFEST.sha256` has a new SHA-256 (see
+  `PROVENANCE.md`); no row's expected answer changed.
+  What the mark says: the reference verifier reaches the row's expected answer only after its ML-DSA-87 step. Of the 166
+  rows, 52 expect a pass and 114 a refusal: 66 `lab_authority_group_inconsistent`, 22 `lab_record_family_unsupported`,
+  6 `signature_invalid`, 4 `checkpoint_key_fork`, 4 `checkpoint_no_trusted_signature`, 4 `checkpoint_transition_unendorsed`,
+  3 `signature_malformed`, 2 `key_revoked`, 1 `line_algorithm_unknown`, 1 `pq_missing` and 1 `required_line_missing`; most
+  of these refusals are not about the ML-DSA-87 signature itself. A verifier without ML-DSA-87 must answer usage,
+  `mldsa87_unavailable_in_runtime`, on all 166, so the order of the checks is part of the rule.
+  The `note` of 14 rows (7 of the `m-commercial` chain rows and 7 of the `m-nss` chain rows, `m-*-chain-seat-*`) no longer
+  begins with an internal label of the review that found the case (`conformance/minted.json`, `cases.json`); no id, input
+  or expected answer changed. The runner's manifest check also requires `minted.json` and `needs.json` to be listed.
+- `tools/conformance_run.py`, told `--without mldsa87`, expects the held-state file of every `needs` row that has a
+  held-state input as the relying party started with it (the row's `held_state_before`, or none), whether or not the row
+  names `held_after`: such a run judges nothing and writes nothing. Before, the two rows of class `LK` that name
+  `held_after` were RED for a verifier that answered as the rule says, and the six other such rows were not checked at
+  all.
+- The answers of the Elixir receipt verifier are unchanged. One match in its code (`vkey/1`, in
+  `elixir/sources/verify_receipt_checkpoint.exs` and the file made from it, `elixir/lib/log_checkpoint.ex`) is written in
+  another form with the same meaning, because Elixir 1.20 warned about the old one and the check of `CONTRIBUTING.md`,
+  `mix compile --warnings-as-errors`, failed there. `elixir/README.md` and `SECURITY.md` now state what the verifier needs:
+  Erlang/OTP 27 or later, and to check an ML-DSA-87 signature, as a record of version 1 needs, Erlang/OTP 28 or later
+  built on OpenSSL 3.5 or later. The `README.md` in the archive of the command-line program said that an Erlang/OTP 28
+  runtime is enough; it now names the OpenSSL too.
+- `README.md` names the Python versions the kit was tested with: 3.11.15, 3.12.3, 3.13.12, 3.14.3 and
+  3.15.3.
+- The order of that verifier's checks is the same on every runtime, and only the ML-DSA-87
+  step itself answers usage, `mldsa87_unavailable_in_runtime`, on a runtime without ML-DSA-87. With the corrected marks
+  and the changes to its tests named here, the package's suite passes in the pinned container image (Erlang/OTP 28 on
+  OpenSSL 3.0.20, no ML-DSA-87) and on a runtime with ML-DSA-87. In 0.5.0 it failed in that image on 52 of the 546
+  `receipt` rows: on the 50 `receipt` rows whose marks were wrong, and on the 2 rightly marked rows that name
+  `held_after`, where `elixir/test/conformance_test.exs` expected the held-state file a pass writes; it now expects the
+  held-state file of a `needs` row that has a held-state input as the run found it on a runtime without ML-DSA-87.
+  `elixir/test/v1_instant_test.exs` keeps its scratch folder in the runtime's temporary folder (the package
+  folder is read-only in the container) and states the usage answer a pass gives on a runtime without ML-DSA-87; the new
+  `elixir/test/mldsa87_order_test.exs` states which answers do not depend on the runtime.
+- The "Install" section of `README.md` names the 0.5.1 packages of `requisition-aws` and `requisition-ts`, which are released
+  before this one and carry byte copies of this release's conformance corpus, and the digests of their files. Their 0.5.0
+  packages stay published.
+- A CORRECTION TO THE CODE TABLE OF 0.5.0. In `conformance/codes.json`, the meaning of `signed_payload_unreadable` named
+  the wrong code for the receipt verifiers and lab-verify (`signed_instant_unreadable`): on a record signed with Ed25519
+  whose signed bytes the reading rule does not read, they answer `signed_occurred_at_unreadable`. The meaning is
+  corrected (`conformance/tools/build.py` writes it; `conformance/MANIFEST.sha256` has a new SHA-256); no row and no
+  expected answer changed.
+- Release 0.5.0 of this repository was tagged `v0.5.0`; its release run stopped in the Elixir package's suite, so no
+  release and no Hex package of 0.5.0 exists; `VERSIONS` names the tag and its commit.
+- A CORRECTION TO THE 0.5.0 ENTRY. It says the 2,369 cases of 0.4.1 kept their expected answers unchanged. Two of them did
+  change (compared by script, `conformance/cases.json` of 0.4.1 with that of 0.5.0: none removed, 375 added, 2 changed):
+  `c10-offline-pass-writes` and `c10-receipt-pass-writes` now also expect the held log keys (`log_keys`) in `held_after`.
+  The other 2,367 are unchanged. Release 0.5.1 changes only the `needs` mark of rows (53 removed), not an expected answer.
+- `SECURITY.md` (step 7) and `RELEASING.md` (section 4) of release 0.5.0 said that `mix hex.info` prints the checksum of the
+  package on hex.pm. It does not. Both now give a command that reads the checksum from hex.pm's API and name the line of
+  `RELEASE-SHA256SUMS` it must equal.
+- `.github/release/test-release-scripts.sh` failed in a checkout that holds the tag of its own version, because it made a
+  test tag of the same name in a clone; those clones now take no tags.
+
 ## 0.5.0
 
 - The conformance corpus holds 2,744 cases (`conformance/`): the 2,369 of 0.4.1 with their expected answers

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Sudo Apt Holdings LLC (Script Kitty OS & Labs)
-# Derived by scripts/derive.exs from verify_receipt_checkpoint.exs, sha256 8457d9fb9dc8ec99ca570966a0d7bfb85532a6d30065a10b1a0a7f7975809254.
+# Derived by scripts/derive.exs from verify_receipt_checkpoint.exs, sha256 2d0bb272a1256e529a1087a7805050d2756fd180f3df5fa36718bddf20ed8783.
 #
 # verify_receipt_checkpoint.exs -- the log checkpoint checks of verify_receipt.exs, loaded by it (Code.require_file)
 # only when a checkpoint flag is given, so a receipt checked without one compiles none of this. Not run on its own.
@@ -93,7 +93,8 @@ defmodule RequisitionReceiptVerifier.LogCheckpoint do
          blob when is_binary(blob) <- b64(encoded),
          {:ok, kind} <- kind(blob),
          type_size = if(kind == :mldsa87_v1, do: byte_size(@v1_type), else: 1),
-         <<type::binary-size(type_size), public::binary>> = blob,
+         type = binary_part(blob, 0, type_size),
+         public = binary_part(blob, type_size, byte_size(blob) - type_size),
          {:ok, id} = Base.decode16(hex, case: :lower),
          true <- key_id(name, type, public) == id do
       %{name: name, id: id, kind: kind, public: public}

@@ -1,14 +1,16 @@
 # Where this package's code comes from
 
 The package's three library files are derived mechanically, by `elixir/scripts/derive.exs`, from two scripts of the
-Requisition receipt verifier. The scripts are kept unchanged in `elixir/sources/` and pinned by SHA-256 in
+Requisition receipt verifier. The scripts are kept in `elixir/sources/`: `verify_receipt.exs` unchanged, and
+`verify_receipt_checkpoint.exs` with one match of `vkey/1` written in another form with the same meaning since release
+0.5.1 (`PROVENANCE.md` of the repository named below says why). Both are pinned by SHA-256 in
 `elixir/test/package_test.exs`. These paths are in the Requisition Offline Verifier repository
 (https://github.com/ScriptKittyOS/Requisition-Offline-Verifier); the Hex package does not carry them.
 
 | script | SHA-256 |
 |---|---|
 | `elixir/sources/verify_receipt.exs` | `04e9dbf1c3c9ca06044b756fa35b4a517ba3e689574ae39ba09a27047b931943` |
-| `elixir/sources/verify_receipt_checkpoint.exs` | `8457d9fb9dc8ec99ca570966a0d7bfb85532a6d30065a10b1a0a7f7975809254` |
+| `elixir/sources/verify_receipt_checkpoint.exs` | `2d0bb272a1256e529a1087a7805050d2756fd180f3df5fa36718bddf20ed8783` |
 
 | package file | made from |
 |---|---|

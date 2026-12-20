@@ -2,7 +2,9 @@
 
 The command-line program of the Hex package `requisition_receipt_verifier` (the offline verifier kit's Elixir
 verifier), built with `mix escript.build` from the kit's `elixir/` folder at the release tag. It needs an Erlang/OTP
-28 runtime (`escript` on PATH) and nothing else; it opens no network connection.
+28 runtime (`escript` on PATH), and to check an ML-DSA-87 signature, as a record of version 1 needs, one built on
+OpenSSL 3.5 or later. Without that OpenSSL the answer, where the verdict rests on an ML-DSA-87 signature, is exit 2,
+`verdict_code: mldsa87_unavailable_in_runtime`. It opens no network connection.
 
     escript verify_receipt --receipt RECEIPT.json --registry REGISTRY.json
 

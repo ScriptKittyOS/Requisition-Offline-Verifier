@@ -10,9 +10,11 @@ defmodule RequisitionReceiptVerifier.ConformanceTest do
   # the code; 6 refuse (key compromised, no code line); 2 usage. A row that names a code is answered with that code; a
   # row with `held_after` leaves the held-state file holding that value (null: no file).
   #
-  # A row that names `mldsa87` in `needs` rests on an ML-DSA-87 signature, which the package checks with the runtime's
-  # :crypto: on a runtime without it (an Erlang/OTP on OpenSSL older than 3.5) such a row answers usage,
+  # A row that names `mldsa87` in `needs` is one whose expected answer the package reaches only after its ML-DSA-87 step,
+  # which it runs with the runtime's :crypto: on a runtime without it (an Erlang/OTP on OpenSSL older than 3.5) such a row answers usage,
   # `mldsa87_unavailable_in_runtime`, nothing judged (the runner's --without mldsa87), and on one with it as the row says.
+  # Such a row that has a held-state input finds the held-state file as the run found it (nothing judged, nothing written),
+  # whether or not it names `held_after`.
   #
   # The corpus is checked against its MANIFEST.sha256 first, and the test passes only when every receipt row of
   # cases.json ran and answered as the row says: a run of fewer rows, or of a changed file, is no verdict.
@@ -98,8 +100,8 @@ defmodule RequisitionReceiptVerifier.ConformanceTest do
         if(got == want["answer"] and want["code"] != :null and got_code != want["code"],
           do: "code #{inspect(got_code)}, expected #{want["code"]}"
         ),
-        if(Map.has_key?(row, "held_after") and held(scratch) != row["held_after"],
-          do: "held-state file #{inspect(held(scratch))}, expected #{inspect(row["held_after"])}"
+        if(held_checked?(row) and held(scratch) != held_after(row),
+          do: "held-state file #{inspect(held(scratch))}, expected #{inspect(held_after(row))}"
         )
       ]
       |> Enum.reject(&is_nil/1)
@@ -108,6 +110,26 @@ defmodule RequisitionReceiptVerifier.ConformanceTest do
   end
 
   defp mldsa87?, do: :mldsa87 in :crypto.supports(:public_keys)
+
+  # A row names `held_after`, or is not judged on this runtime (`needs` mldsa87, no ML-DSA-87) and has a held-state input:
+  # then the file is checked, whether or not the row names `held_after`.
+  defp held_checked?(row),
+    do:
+      Map.has_key?(row, "held_after") or
+        ("mldsa87" in Map.get(row, "needs", []) and not mldsa87?() and Map.has_key?(row["inputs"], "held_state"))
+
+  # The held-state file after the run. Where the row answers usage, mldsa87_unavailable_in_runtime (nothing judged), the
+  # run wrote nothing: the file holds what the relying party started with (`held_state_before`), or does not exist.
+  defp held_after(row) do
+    if "mldsa87" in Map.get(row, "needs", []) and not mldsa87?() do
+      case row["inputs"]["held_state_before"] do
+        nil -> :null
+        name -> row |> path_of(name) |> File.read!() |> :json.decode()
+      end
+    else
+      row["held_after"]
+    end
+  end
 
   defp expected(row) do
     if "mldsa87" in Map.get(row, "needs", []) and not mldsa87?(),
